@@ -20,11 +20,13 @@ Thumbs.db
 !.env.test
 
 # DocWriter user data
+# Anchor these to the repo root: an unanchored `document` also matches the
+# src/routes/api/document/ route directory and silently drops it from git.
 .docwriter/
-document
-document.txt
-document.md
-notes/
+/document
+/document.txt
+/document.md
+/notes/
 
 # Playwright
 /test-results/

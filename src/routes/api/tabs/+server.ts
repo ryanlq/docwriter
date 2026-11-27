@@ -4,6 +4,8 @@ import { dirname } from 'path';
 import type { RequestHandler } from './$types';
 import {
 	isValidTabId,
+	isInternalStatePath,
+	isBinaryTabPath,
 	tabFile,
 	ensureDocWriterDir
 } from '$lib/server/document-files';
@@ -60,6 +62,9 @@ export const POST: RequestHandler = async ({ request }) => {
 	const id = String(body?.id || '').trim();
 	if (!isValidTabId(id)) {
 		throw error(400, 'Invalid tab id. Must be a workspace-relative path.');
+	}
+	if (isInternalStatePath(id)) {
+		throw error(400, 'DocWriter state files cannot be opened as documents.');
 	}
 	ensureDocWriterDir();
 	const path = tabFile(id);
@@ -130,6 +135,7 @@ export const PATCH: RequestHandler = async ({ request }) => {
 	if (body?.newId) {
 		const newId = String(body.newId).trim();
 		if (!isValidTabId(newId)) throw error(400, 'Invalid new tab id');
+		if (isInternalStatePath(newId)) throw error(400, 'Cannot move a document into DocWriter state.');
 		if (id === newId) return json({ ok: true, id, order: state.order, active: state.active });
 		const from = tabFile(id);
 		const to = tabFile(newId);

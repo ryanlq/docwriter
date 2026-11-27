@@ -19,7 +19,9 @@
 		FileCog,
 		ChevronRight,
 		FilePlus2,
-		FolderPlus
+		FolderPlus,
+		Eye,
+		EyeOff
 	} from 'lucide-svelte';
 	import { showAlert, showConfirm } from '$lib/dialogs';
 
@@ -47,6 +49,17 @@
 		'': { expanded: true, loading: false }
 	});
 	let rootEntries = $state<FileEntry[] | null>(null);
+	/** DocWriter's own state dirs (.docwriter/.agents/.claude) are hidden by
+	 * default: a first-run writer should see their drafts, not the SQLite DB
+	 * and WAL. The eye toggle reveals them for inspection/debugging. */
+	let showSystem = $state(false);
+	let visibleRootEntries = $derived(
+		rootEntries === null
+			? null
+			: showSystem
+				? rootEntries
+				: rootEntries.filter((entry) => !entry.internal)
+	);
 	let selectedPath = $state<string | null>(null);
 	let createDraft = $state<{ parentPath: string; kind: 'file' | 'folder'; value: string } | null>(
 		null
@@ -504,12 +517,22 @@
 	<div class="tree-header-row">
 		<div class="tree-header">Files</div>
 		<div class="tree-actions">
-			<button class="tree-action-btn" title="New file" onclick={() => beginCreate('file')}>
+			<button
+				class="tree-action-btn"
+				title={showSystem ? 'Hide system files' : 'Show system files'}
+				aria-label={showSystem ? 'Hide system files' : 'Show system files'}
+				aria-pressed={showSystem}
+				onclick={() => (showSystem = !showSystem)}
+			>
+				{#if showSystem}<EyeOff size={13} />{:else}<Eye size={13} />{/if}
+			</button>
+			<button class="tree-action-btn" title="New file" aria-label="New file" onclick={() => beginCreate('file')}>
 				<FilePlus2 size={13} />
 			</button>
 			<button
 				class="tree-action-btn"
 				title="New folder"
+				aria-label="New folder"
 				onclick={() => beginCreate('folder')}
 			>
 				<FolderPlus size={13} />
@@ -519,9 +542,9 @@
 	{#if treeError}
 		<div class="tree-error">{treeError}</div>
 	{/if}
-	{#if rootEntries === null}
+	{#if visibleRootEntries === null}
 		<div class="tree-empty">Loading…</div>
-	{:else if rootEntries.length === 0}
+	{:else if visibleRootEntries.length === 0}
 		<div class="tree-empty-block">
 			<div class="tree-empty">Empty workspace.</div>
 			<div class="tree-empty-actions">
@@ -539,7 +562,7 @@
 			{#if createDraft && createDraft.parentPath === ''}
 				{@render draftNode(0)}
 			{/if}
-			{#each rootEntries as entry (entry.path)}
+			{#each visibleRootEntries as entry (entry.path)}
 				{@render node(entry, 0)}
 			{/each}
 		</ul>

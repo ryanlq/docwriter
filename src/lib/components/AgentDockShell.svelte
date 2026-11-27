@@ -21,6 +21,10 @@
 		onCancel?: () => void;
 		onToggleMuted?: () => void;
 		onTogglePaused?: () => void;
+		/** false once /api/auth-status says the active provider has no key or
+		 * saved login. Shows a setup strip so the dock does not dead-end. */
+		authConfigured?: boolean;
+		onSetupAuth?: () => void;
 		/** Slot forwarded into HistoryPane's header (the AgentDock buttons). */
 		dock?: Snippet;
 	}
@@ -30,6 +34,8 @@
 		onCancel,
 		onToggleMuted,
 		onTogglePaused,
+		authConfigured = true,
+		onSetupAuth,
 		dock
 	}: Props = $props();
 
@@ -123,6 +129,12 @@
 <div class="dock-shell" class:expanded bind:this={shellEl}>
 	{#if expanded}
 		<div class="dock-panel">
+			{#if !authConfigured}
+				<div class="auth-strip" role="status">
+					<span>AI is not connected — no key or saved login.</span>
+					<button onclick={onSetupAuth}>Set up AI</button>
+				</div>
+			{/if}
 			<FeedbackLedger />
 			<HistoryPane
 				{onNewSession}
@@ -208,6 +220,31 @@
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
+	}
+	.auth-strip {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 7px 12px;
+		border-bottom: 1px solid color-mix(in srgb, #d89614 35%, var(--border-light));
+		background: color-mix(in srgb, #d89614 10%, transparent);
+		font-size: 11.5px;
+		color: var(--text);
+	}
+	.auth-strip button {
+		flex: none;
+		border: 1px solid color-mix(in srgb, #d89614 50%, transparent);
+		background: transparent;
+		color: var(--text);
+		border-radius: 5px;
+		padding: 2px 8px;
+		font: inherit;
+		cursor: pointer;
+	}
+	.auth-strip button:hover {
+		background: color-mix(in srgb, #d89614 18%, transparent);
 	}
 	/* Collapsed pill — the exact same agent pill as the HistoryPane header
 	 * (ShineBorder animated border while rendering, mascot bob/run, zzz idle,

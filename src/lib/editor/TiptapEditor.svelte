@@ -793,11 +793,25 @@
 		// browser's pending local update against the server-side review action.
 		await Promise.resolve();
 		await new Promise<void>((resolve) => {
-			if (typeof requestAnimationFrame === 'function') {
-				requestAnimationFrame(() => resolve());
-				return;
+			let settled = false;
+			const finish = () => {
+				if (settled) return;
+				settled = true;
+				resolve();
+			};
+			// A hidden tab / minimized window pauses rAF indefinitely. Waiting
+			// on it here used to hang submit() forever: submitInFlight was set
+			// before the await, so every later Send only incremented the queue
+			// badge. Fall back to a timer so the flush is always bounded.
+			if (
+				typeof requestAnimationFrame === 'function' &&
+				(typeof document === 'undefined' || document.visibilityState !== 'hidden')
+			) {
+				requestAnimationFrame(finish);
+			} else {
+				setTimeout(finish, 0);
 			}
-			setTimeout(resolve, 0);
+			setTimeout(finish, 100);
 		});
 		return waitForTabSync(tabId);
 	}
@@ -1140,6 +1154,14 @@
 		idleTimer = setTimeout(() => {
 			idleTimer = null;
 			clearCountdown();
+			// Do not launch an AI pass while the window is hidden. The user
+			// cannot see the run, background tabs throttle timers, and a
+			// pending render at 0 FPS used to leave the queue stuck. The next
+			// edit after they return restarts the countdown.
+			if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+				idleBaselineText = null;
+				return;
+			}
 			// Skip the auto-submit if this editing burst netted no change (e.g.
 			// space then backspace) — the agent already has this exact text.
 			const current = editor ? docPlainText(editor.state.doc) : null;

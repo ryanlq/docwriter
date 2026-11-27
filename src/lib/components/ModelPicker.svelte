@@ -12,6 +12,9 @@
 		onSelectModel: (id: string) => void;
 		/** Open the custom-model dialog. */
 		onCustomModel: () => void;
+		/** null/undefined = not probed yet. false = this provider has no API
+		 * key or saved login, so the dot turns amber and the tooltip says so. */
+		providerConfigured?: boolean | null;
 	}
 	let {
 		providers,
@@ -20,7 +23,8 @@
 		models,
 		currentModel,
 		onSelectModel,
-		onCustomModel
+		onCustomModel,
+		providerConfigured = null
 	}: Props = $props();
 
 	/** Which pill's dropdown is open, if any. */
@@ -94,10 +98,13 @@
 		<button
 			class="pill"
 			class:open={open === 'provider'}
+			class:unconfigured={providerConfigured === false}
 			onclick={() => toggle('provider')}
 			aria-haspopup="menu"
 			aria-expanded={open === 'provider'}
-			title="Provider"
+			title={providerConfigured === false
+				? `${providerLabel} has no API key or saved login`
+				: 'Provider'}
 		>
 			<span class="pill-dot" aria-hidden="true"></span>
 			<span class="pill-label">{providerLabel}</span>
@@ -213,6 +220,9 @@
 		border-radius: 50%;
 		background: var(--accent);
 		flex-shrink: 0;
+	}
+	.pill.unconfigured .pill-dot {
+		background: #d89614;
 	}
 	.pill-label {
 		overflow: hidden;

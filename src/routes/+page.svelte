@@ -28,6 +28,7 @@
 	import HooksPanel from '$lib/components/HooksPanel.svelte';
 	import SkillsPanel from '$lib/components/SkillsPanel.svelte';
 	import ApiKeysPanel from '$lib/components/ApiKeysPanel.svelte';
+	import AuthSetupDialog from '$lib/components/AuthSetupDialog.svelte';
 	import CustomModelDialog from '$lib/components/CustomModelDialog.svelte';
 	import SessionBrowser from '$lib/components/SessionBrowser.svelte';
 	import { themes, applyTheme } from '$lib/themes';
@@ -188,6 +189,10 @@
 	}> = [];
 
 	let currentAbort: AbortController | null = null;
+	/** A provider can accept the request and then emit nothing (dead
+	 * credential path, SDK hang). Without a client-side deadline the UI sits
+	 * on "agent is responding" forever — observed at 90s with no error. */
+	const RENDER_SILENCE_MS = 75_000;
 	/** Which tabs currently have a pending review (drives the tab dot badges
 	 * and gates the Accept/Reject UI in the OutlinePane). */
 	/** Map tabId → pending round count. Drives the numbered badge on
@@ -789,6 +794,19 @@
 	 * via POST /api/tabs (which creates the file if missing). */
 	async function onFileOpened(entry: FileEntry) {
 		if (entry.kind !== 'file') return;
+		// `.docwriter/` (and the other system dirs) are visible only for
+		// inspection. Opening the SQLite DB / WAL / hooks JSON as a document
+		// used to create a blank tab whose first GET flushed an empty Y.Doc
+		// back over the file. Refuse at the click, with an explanation.
+		if (entry.internal) {
+			pushToast({
+				kind: 'error',
+				title: 'Not a document',
+				body: 'This is DocWriter state, not a writing file. You can inspect or back it up from disk, but it cannot be edited as a tab.',
+				refId: 'internal-file:' + entry.path
+			});
+			return;
+		}
 		const existing = getCurrentTabList();
 		if (existing.includes(entry.path)) {
 			await switchTab(entry.path);
@@ -1018,6 +1036,31 @@
 			// The user must double-click the Agent pill to resume first.
 			return;
 		}
+		// No key and no saved login: never send. Without this the request
+		// reached the provider, which produced no usable output — the UI sat
+		// on "agent is responding" with no error and no path to fix it.
+		// Implicit (timer) wakes stay quiet; a real Send/Wake opens the setup
+		// dialog.
+		if (authLoaded && !currentAuthConfigured) {
+			if (trigger?.trim() || reviewer) {
+				pushToast({
+					kind: 'error',
+					title: `AI is not connected (${currentAuth?.label ?? currentProvider})`,
+					body: `No API key or saved login was found.\n\n${authRecoveryHint(currentProvider)}\n\nOpen Settings → API keys to connect, then send again.`,
+					refId: 'auth-missing:' + currentProvider
+				});
+				authSetupOpen = true;
+			} else if (!authNoticeShown) {
+				authNoticeShown = true;
+				pushHistory({
+					type: 'notification',
+					timestamp: Date.now(),
+					text: `AI is not connected for ${currentAuth?.label ?? currentProvider}. Use “Set up AI” in the header to add a key or sign in; automatic checks stay paused until then.`,
+					priority: 'high'
+				});
+			}
+			return;
+		}
 		if (rendering || submitInFlight) {
 			// An implicit "review the docs" wakeup carries no specific intent,
 			// so while the agent is already busy it's always redundant — the
@@ -1105,6 +1148,31 @@
 
 		currentAbort = new AbortController();
 		let success = true;
+		let silenceAborted = false;
+		// Reset on every streamed byte. If nothing arrives for 75s, abort and
+		// surface a real error instead of leaving the pill spinning forever.
+		let watchdog: ReturnType<typeof setTimeout> | null = null;
+		const touchWatchdog = () => {
+			if (watchdog) clearTimeout(watchdog);
+			watchdog = setTimeout(() => {
+				watchdog = null;
+				success = false;
+				silenceAborted = true;
+				pushHistory({
+					type: 'assistant_text',
+					timestamp: Date.now(),
+					text: `Agent stopped responding (no output for ${Math.round(RENDER_SILENCE_MS / 1000)}s).`
+				});
+				pushToast({
+					kind: 'error',
+					title: 'Agent stopped responding',
+					body: `No output for ${Math.round(RENDER_SILENCE_MS / 1000)} seconds. Check the provider connection or credentials, then retry.\n\n${authRecoveryHint(currentProvider)}`,
+					refId: 'stalled:' + renderStart
+				});
+				currentAbort?.abort();
+			}, RENDER_SILENCE_MS);
+		};
+		touchWatchdog();
 		// Snapshot of each tab's proposals BEFORE this render started. The
 		// agent's `edit_doc` / `write_doc` tools write marks directly into
 		// each tab's Y.Doc on the server; those stream to the browser over
@@ -1148,6 +1216,7 @@
 			while (true) {
 				const { done, value } = await reader.read();
 				if (done) break;
+				touchWatchdog();
 				buffer += decoder.decode(value, { stream: true });
 
 				let lineEnd: number;
@@ -1540,6 +1609,10 @@
 				success = false;
 			}
 		} finally {
+			if (watchdog) {
+				clearTimeout(watchdog);
+				watchdog = null;
+			}
 			currentAbort = null;
 			submitInFlight = false;
 			activeReviewer.set(null);
@@ -1548,9 +1621,9 @@
 			// Refresh visible file-tree nodes at the end of each run so those
 			// filesystem changes show up even without a tab-count change.
 			void fileTreeRef?.refresh();
-			// If the render failed, push one visible error entry. Otherwise
-			// the mascot already tells the user it's done.
-			if (!success) {
+			// If the render failed, push one visible error entry. A silence
+			// timeout already pushed its own explanation above.
+			if (!success && !silenceAborted) {
 				pushHistory({
 					type: 'assistant_text',
 					timestamp: Date.now(),
@@ -2087,6 +2160,40 @@
 	let currentProvider = $state('claude');
 	selectedProvider.subscribe((v) => (currentProvider = v));
 
+	interface AuthProviderStatus {
+		id: string;
+		label: string;
+		envVar: string;
+		required: boolean;
+		usable: boolean;
+		source: 'env' | 'login' | null;
+		altAuthNote: string | null;
+	}
+	let authProviders = $state<AuthProviderStatus[]>([]);
+	let authLoaded = $state(false);
+	let authSetupOpen = $state(false);
+	/** One quiet notice for idle auto-wakes; explicit sends open the setup
+	 * dialog instead of repeating a toast on every pause. */
+	let authNoticeShown = false;
+	/** null until the first probe: never block sends on an unknown state. */
+	let currentAuth = $derived(
+		authLoaded ? (authProviders.find((p) => p.id === currentProvider) ?? null) : null
+	);
+	let currentAuthConfigured = $derived(currentAuth ? currentAuth.usable : true);
+
+	async function loadAuthStatus() {
+		try {
+			const res = await fetch('/api/auth-status');
+			if (!res.ok) return;
+			const data = await res.json();
+			if (Array.isArray(data.providers)) authProviders = data.providers;
+		} catch {
+			// Status is advisory; a failed probe must not break the page.
+		} finally {
+			authLoaded = true;
+		}
+	}
+
 	let modelOptions = $state<ModelOption[]>([]);
 	availableModels.subscribe((v) => (modelOptions = v));
 
@@ -2455,6 +2562,7 @@
 	}
 
 	onMount(async () => {
+		void loadAuthStatus();
 		function clampSidebarPanels() {
 			if (filesVisible) {
 				if (!didInitFileTreeHeight) {
@@ -3085,7 +3193,18 @@
 				currentModel={model}
 				onSelectModel={(id) => setSelectedModel(id)}
 				onCustomModel={() => (customModelOpen = true)}
+				providerConfigured={currentAuthConfigured}
 			/>
+			{#if authLoaded && !currentAuthConfigured}
+				<button
+					class="auth-setup-pill"
+					title={`${currentAuth?.label ?? currentProvider} has no API key or saved login. Click to connect.`}
+					onclick={() => (authSetupOpen = true)}
+				>
+					<span class="auth-setup-dot" aria-hidden="true"></span>
+					Set up AI
+				</button>
+			{/if}
 			<ReferenceStatusPill
 				onOpen={() => (styleDialogOpen = true)}
 				refreshToken={styleRefreshToken}
@@ -3134,7 +3253,7 @@
 	{/snippet}
 
 	{#snippet apiKeysPanelSnippet()}
-		<ApiKeysPanel />
+		<ApiKeysPanel onChanged={loadAuthStatus} />
 	{/snippet}
 
 	<div class="toolbar">
@@ -3252,6 +3371,8 @@
 		onCancel={cancelRender}
 		onToggleMuted={toggleMuted}
 		onTogglePaused={togglePaused}
+		authConfigured={currentAuthConfigured}
+		onSetupAuth={() => (authSetupOpen = true)}
 	>
 		{#snippet dock()}
 			<AgentDock onSendMessage={(msg, opts) => void submit(msg, opts)} />
@@ -3272,6 +3393,12 @@
 />
 
 <Dialog />
+
+<AuthSetupDialog
+	open={authSetupOpen}
+	onClose={() => (authSetupOpen = false)}
+	onChanged={loadAuthStatus}
+/>
 
 {#if sessionsOpen}
 	<SessionBrowser
@@ -3373,6 +3500,31 @@
 		font-weight: 600;
 		letter-spacing: -0.2px;
 		color: var(--text);
+	}
+	.auth-setup-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 26px;
+		padding: 0 10px;
+		border: 1px solid color-mix(in srgb, #d89614 50%, transparent);
+		border-radius: 999px;
+		background: color-mix(in srgb, #d89614 12%, transparent);
+		color: var(--text);
+		font-family: inherit;
+		font-size: 12px;
+		font-weight: 500;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.auth-setup-pill:hover {
+		background: color-mix(in srgb, #d89614 20%, transparent);
+	}
+	.auth-setup-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: #d89614;
 	}
 	/* Submit button, mascot, and settings popover styles moved to
 	 * src/lib/components/AgentDock.svelte. */

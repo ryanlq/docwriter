@@ -12,6 +12,13 @@
 		altAuthNote?: string;
 	}
 
+	interface Props {
+		/** Fired after a key is saved or cleared, so the host can refresh its
+		 * auth-status chip / unblock sends without a reload. */
+		onChanged?: () => void;
+	}
+	let { onChanged }: Props = $props();
+
 	let providers = $state<KeyStatus[]>([]);
 	let drafts = $state<Record<string, string>>({});
 	let saving = $state<string | null>(null);
@@ -47,6 +54,7 @@
 			if (!res.ok) throw new Error(data.error ?? 'failed to save');
 			providers = data.providers ?? providers;
 			drafts = { ...drafts, [envVar]: '' };
+			onChanged?.();
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -66,6 +74,7 @@
 			const data = await res.json();
 			if (!res.ok) throw new Error(data.error ?? 'failed to clear');
 			providers = data.providers ?? providers;
+			onChanged?.();
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {

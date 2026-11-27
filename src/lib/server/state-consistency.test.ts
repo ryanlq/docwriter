@@ -418,6 +418,22 @@ describe('binary tabs never materialize', () => {
 		expect(df.isBinaryTabPath('cv.pdf')).toBe(true);
 		expect(df.isBinaryTabPath('figure.png')).toBe(true);
 	});
+
+	it('DocWriter state is never a document, and flush cannot overwrite it', async () => {
+		const df = await import('$lib/server/document-files');
+		expect(df.isInternalStatePath('.docwriter/docwriter.db')).toBe(true);
+		expect(df.isInternalStatePath('.docwriter/hooks.json')).toBe(true);
+		expect(df.isInternalStatePath('drafts/.docwriter.md')).toBe(false);
+		expect(df.isNonEditableTabPath('.docwriter/references.json')).toBe(true);
+
+		mkdirSync(join(root, '.docwriter'), { recursive: true });
+		const stateFile = join(root, '.docwriter', 'keep.json');
+		writeFileSync(stateFile, '{"keep":true}');
+		const doc = seededDoc('an empty tab must not replace this');
+		yp.flushMarkdownNow('.docwriter/keep.json', doc);
+		expect(readFileSync(stateFile, 'utf-8')).toBe('{"keep":true}');
+		doc.destroy();
+	});
 });
 
 describe('recent actions keep their history', () => {

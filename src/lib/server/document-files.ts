@@ -131,6 +131,23 @@ export function isBinaryTabPath(tabId: string): boolean {
 	return ext !== null && BINARY_EXTENSIONS.has(ext);
 }
 
+/** True for DocWriter's own state: `.docwriter/**` (SQLite DB, WAL, hooks,
+ * references, backups, agent scratch). These paths are workspace-readable
+ * for debugging, but they are NOT documents. Opening one used to create an
+ * empty tab; the first document GET then force-flushed that empty Y.Doc back
+ * over the file. On Windows SQLite's file lock made the rename fail (EPERM
+ * noise); on POSIX the rename succeeds and replaces the DB, which is data
+ * loss. Every tab-open and flush path must reject these. */
+export function isInternalStatePath(tabId: string): boolean {
+	const first = tabId.replace(/\\/g, '/').split('/')[0];
+	return process.platform === 'win32' ? first.toLowerCase() === '.docwriter' : first === '.docwriter';
+}
+
+/** True for any path that must never become an editable document tab. */
+export function isNonEditableTabPath(tabId: string): boolean {
+	return isInternalStatePath(tabId) || isBinaryTabPath(tabId);
+}
+
 function extensionOf(path: string): string | null {
 	const base = path.split('/').pop() || '';
 	const idx = base.lastIndexOf('.');

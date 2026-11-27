@@ -20,7 +20,7 @@ import { existsSync, readFileSync, renameSync, statSync, writeFileSync, mkdirSyn
 import { dirname } from 'path';
 import * as Y from 'yjs';
 import { getDb } from './db';
-import { tabFile, isBinaryTabPath } from './document-files';
+import { tabFile, isBinaryTabPath, isInternalStatePath } from './document-files';
 import { ensureDocument } from './documents-store';
 import { backupDocumentState } from './state-backup';
 import {
@@ -59,7 +59,7 @@ const EXTERNAL_EDIT_SKEW_MS = 2_000;
  * Binary tabs (PDFs, images) are never materialized: seeding one used to
  * write the file's bytes into the log as UTF-8 mojibake. */
 export function replayUpdatesInto(ydoc: Y.Doc, tabId: string): void {
-	if (isBinaryTabPath(tabId)) return;
+	if (isBinaryTabPath(tabId) || isInternalStatePath(tabId)) return;
 	const db = getDb();
 	const rows = db
 		.prepare(`SELECT payload, origin, created FROM yjs_updates WHERE tab_id = ? ORDER BY seq`)
@@ -144,8 +144,8 @@ export function appendUpdate(tabId: string, update: Uint8Array, origin: string) 
 	// ill-advised WebSocket sync on a PDF would have appended rows, and
 	// `ensureDocument` below creates the identity row on demand, so the
 	// yjs_updates FK would not have caught it either.
-	if (isBinaryTabPath(tabId)) {
-		console.warn(`[docwriter] refusing CRDT write for binary tab "${tabId}" (${origin})`);
+	if (isBinaryTabPath(tabId) || isInternalStatePath(tabId)) {
+		console.warn(`[docwriter] refusing CRDT write for non-document tab "${tabId}" (${origin})`);
 		return;
 	}
 	ensureDocument(tabId);
@@ -229,6 +229,15 @@ function runFlushTick() {
 }
 
 function writeTabFile(tabId: string, ydoc: Y.Doc) {
+	// Never serialize a Y.Doc back over DocWriter's own state. The flush
+	// path is reached from GET /api/document and the 500ms dirty-tab loop;
+	// a tab ID can outlive the UI check that should have prevented it (an
+	// open tab restored from before the guard existed). Writing here would
+	// overwrite the SQLite DB / WAL / hooks with empty markdown.
+	if (isInternalStatePath(tabId)) {
+		console.warn(`[docwriter] refusing to write internal state file "${tabId}" from a document tab`);
+		return;
+	}
 	const content = serializeYDoc(ydoc);
 	const path = tabFile(tabId);
 	// Skip no-op rewrites: a pending proposal dirties the tab without

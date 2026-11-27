@@ -31,9 +31,10 @@
  */
 
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, watch as fsWatch } from 'node:fs';
 
 // ---------------------------------------------------------------------------
@@ -296,8 +297,33 @@ if (wsPortEnv) {
 	wsPort = await getFreePort(3001, hostArg);
 }
 
-const hasApiKey = !!(apiKey || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_OAUTH_TOKEN);
-const authLabel = hasApiKey ? 'api key' : 'claude.ai subscription';
+/** True when a Claude Code login exists on disk (what the SDK actually
+ * reads). The old banner claimed "claude.ai subscription" whenever no API
+ * key was set — true or not — so a first-run with no credential looked
+ * healthy right up to the first silent, auth-less turn. */
+function hasClaudeLogin() {
+	if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return true;
+	if (existsSync(join(homedir(), '.claude', '.credentials.json'))) return true;
+	if (process.platform === 'darwin') {
+		try {
+			return (
+				spawnSync('security', ['find-generic-password', '-s', 'Claude Code-credentials'], {
+					stdio: 'ignore'
+				}).status === 0
+			);
+		} catch {
+			return false;
+		}
+	}
+	return false;
+}
+
+const hasApiKey = !!(apiKey || process.env.ANTHROPIC_API_KEY);
+const authLabel = hasApiKey
+	? 'api key'
+	: hasClaudeLogin()
+		? 'claude.ai subscription (login found)'
+		: 'not configured — set an API key or run `claude /login`';
 
 console.log(`\n  docwriter  ${origin}`);
 console.log(`  workspace  ${docwriterRoot}`);
