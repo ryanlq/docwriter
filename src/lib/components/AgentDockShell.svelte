@@ -14,6 +14,7 @@
 		activeReviewer
 	} from '$lib/stores';
 	import { tooltip } from '$lib/actions/tooltip';
+	import { modEnterLabel } from '$lib/keyboard';
 
 	interface Props {
 		onNewSession?: () => void | Promise<void>;
@@ -185,6 +186,13 @@
 					class:paused
 					onclick={handlePillClick}
 					ondblclick={handlePillDblClick}
+					aria-label={paused
+						? 'Agent paused'
+						: rendering
+							? 'Agent working'
+							: countdown > 0
+								? `Agent idle — auto-wake in ${countdown} seconds`
+								: 'Agent idle'}
 					use:tooltip={paused
 						? 'Agent paused — double-click to resume. Single-click does nothing while paused.'
 						: 'Open the agent dock. Double-click to pause the agent (no auto-wake / Wake up / chat).'}
@@ -209,7 +217,11 @@
 						{:else if rendering}
 							<span class="bounce-dots"><span>.</span><span>.</span><span>.</span></span>
 						{:else if countdown > 0}
-							<span class="countdown">{countdown}s</span>
+							<span
+								class="countdown"
+								title="Auto-wake in {countdown}s — press {modEnterLabel} in the editor to wake the agent now"
+								>{countdown}s</span
+							>
 						{:else}
 							<span class="sleep-dots"><span>z</span><span>z</span><span>z</span></span>
 						{/if}
@@ -229,7 +241,7 @@
 		right: 16px;
 		bottom: 16px;
 		z-index: 150;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.dock-panel {
 		width: min(420px, calc(100vw - 32px));

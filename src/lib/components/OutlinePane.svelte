@@ -94,7 +94,7 @@
 		padding: 20px 16px;
 		overflow-y: auto;
 		height: 100%;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		color: var(--text);
 	}

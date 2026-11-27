@@ -126,7 +126,7 @@
 		border: 1px solid var(--border-light);
 		border-radius: 8px;
 		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 12px;
 		color: var(--text);
 	}

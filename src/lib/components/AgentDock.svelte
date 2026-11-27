@@ -117,7 +117,7 @@
 		flex-direction: row;
 		align-items: center;
 		gap: 6px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.dock-message-btn {
 		position: relative;

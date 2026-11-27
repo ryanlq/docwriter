@@ -119,7 +119,7 @@
 		width: min(440px, 100%);
 		display: flex;
 		flex-direction: column;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		color: var(--text);
 	}
 	.dialog-header {
@@ -165,7 +165,7 @@
 	}
 	.btn-secondary,
 	.btn-primary {
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		font-weight: 600;
 		padding: 7px 14px;

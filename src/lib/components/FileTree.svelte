@@ -678,21 +678,33 @@
 		style:top="{menu.y}px"
 	>
 		{#if menu.entry.kind === 'folder'}
-			<button class="file-tree-menu-item" onclick={() => doNewChild(menu!.entry, 'file')}>
+			<button
+				class="file-tree-menu-item"
+				role="menuitem"
+				onclick={() => doNewChild(menu!.entry, 'file')}
+			>
 				New file…
 			</button>
-			<button class="file-tree-menu-item" onclick={() => doNewChild(menu!.entry, 'folder')}>
+			<button
+				class="file-tree-menu-item"
+				role="menuitem"
+				onclick={() => doNewChild(menu!.entry, 'folder')}
+			>
 				New folder…
 			</button>
-			<div class="file-tree-menu-divider"></div>
+			<div class="file-tree-menu-divider" role="separator"></div>
 		{/if}
-		<button class="file-tree-menu-item" onclick={() => doRename(menu!.entry)}>
+		<button class="file-tree-menu-item" role="menuitem" onclick={() => doRename(menu!.entry)}>
 			Rename…
 		</button>
-		<button class="file-tree-menu-item" onclick={() => copyPath(menu!.entry)}>
+		<button class="file-tree-menu-item" role="menuitem" onclick={() => copyPath(menu!.entry)}>
 			Copy path
 		</button>
-		<button class="file-tree-menu-item danger" onclick={() => doDelete(menu!.entry)}>
+		<button
+			class="file-tree-menu-item danger"
+			role="menuitem"
+			onclick={() => doDelete(menu!.entry)}
+		>
 			Delete
 		</button>
 	</div>
@@ -805,7 +817,7 @@
 
 <style>
 	.file-tree {
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		color: var(--text);
 	}
@@ -1006,7 +1018,7 @@
 		border-radius: 6px;
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 2px 4px rgba(0, 0, 0, 0.04);
 		padding: 4px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 	}
 	.file-tree-menu-item {

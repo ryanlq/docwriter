@@ -86,6 +86,10 @@
 		 * (used by "Locate in PDF" on the feedback popup). */
 		onOpenSplitPreview?: (path: string) => void;
 		splitPreviewOpen?: boolean;
+		/** Live document metrics for the status bar. `changed` is true when the
+		 * update came from a document transaction (local typing or remote
+		 * sync), false for the initial read. */
+		onMetrics?: (metrics: { words: number; chars: number; changed: boolean }) => void;
 	}
 	let {
 		tabId,
@@ -97,7 +101,8 @@
 		onRejectAll,
 		onResolveThread,
 		onOpenSplitPreview,
-		splitPreviewOpen = false
+		splitPreviewOpen = false,
+		onMetrics
 	}: Props = $props();
 
 	let element: HTMLDivElement;
@@ -117,6 +122,34 @@
 	}
 	let plainMetricsRaf = 0;
 	let plainResizeObserver: ResizeObserver | null = null;
+	/** Debounced word/character count for the status bar. Counting the whole
+	 * doc on every keystroke is wasteful for long files; 250 ms after the
+	 * last change is imperceptible and covers remote syncs too. */
+	let statsTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+
+	function textMetrics(text: string): { words: number; chars: number } {
+		// CJK is counted per character (words aren't space-delimited); the
+		// remaining Latin/Cyrillic/etc. runs are counted per whitespace token.
+		const cjkMatches = text.match(/[\u3400-\u9fff\uf900-\ufaff]/g);
+		const cjk = cjkMatches ? cjkMatches.length : 0;
+		const rest = text.replace(/[\u3400-\u9fff\uf900-\ufaff]/g, ' ');
+		const words = rest.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+		return { words: cjk + words, chars: text.length };
+	}
+
+	function measureNow(changed: boolean) {
+		const text = editor ? docPlainText(editor.state.doc) : '';
+		const m = textMetrics(text);
+		onMetrics?.({ ...m, changed });
+	}
+
+	function scheduleMetrics(changed: boolean) {
+		if (statsTimer) clearTimeout(statsTimer);
+		statsTimer = setTimeout(() => {
+			statsTimer = undefined;
+			measureNow(changed);
+		}, 250);
+	}
 
 	// `$store` auto-subscription (valid in runes mode): Svelte tears the
 	// subscription down with the component, so a tab-switch remount can't leak
@@ -528,6 +561,18 @@
 
 	function handleFeedbackWindowKeydown(e: KeyboardEvent) {
 		if (handleSourceCommentShortcut(e)) return;
+		// Ctrl/Cmd+B / I: the schema is plain text, so there is no bold mark
+		// to toggle — insert the Markdown delimiters instead. Only while the
+		// editor owns focus, so browser shortcuts elsewhere stay untouched.
+		const mod = e.metaKey || e.ctrlKey;
+		if (mod && !e.shiftKey && !e.altKey && editor?.isFocused) {
+			const key = e.key.toLowerCase();
+			if (key === 'b' || key === 'i') {
+				e.preventDefault();
+				applyMarkdownFormat(key === 'b' ? 'bold' : 'italic');
+				return;
+			}
+		}
 		if (e.key !== 'Escape') return;
 		if (freezeMenu) {
 			e.preventDefault();
@@ -1206,6 +1251,7 @@
 	function onEditorUpdate({ transaction }: { transaction: Transaction }) {
 		if (!editor) return;
 		schedulePlainLineSync();
+		if (transaction.docChanged) scheduleMetrics(true);
 		const isUserEdit =
 			transaction.docChanged && transaction.getMeta(ySyncPluginKey) === undefined;
 		if (!isUserEdit) return;
@@ -1411,6 +1457,7 @@
 
 		syncThreadOverlay();
 		schedulePlainLineSync();
+		scheduleMetrics(false);
 		editor.on('update', ({ transaction }) => onEditorUpdate({ transaction }));
 		// Keep our reactive `findState` in sync with the FindOverlay plugin
 		// state so the FindBar re-renders match counts, current index, etc.
@@ -1458,6 +1505,7 @@
 		}
 		if (idleTimer) clearTimeout(idleTimer);
 		if (countdownInterval) clearInterval(countdownInterval);
+		if (statsTimer) clearTimeout(statsTimer);
 	});
 
 	$effect(() => {
@@ -1480,6 +1528,84 @@
 	// Export the live editor instance for tests and interactive debugging.
 	export function getEditor(): Editor | undefined {
 		return editor;
+	}
+
+	export type MarkdownFormat =
+		| 'bold'
+		| 'italic'
+		| 'code'
+		| 'h1'
+		| 'h2'
+		| 'quote'
+		| 'bullet'
+		| 'ordered';
+
+	/** The editor is deliberately plain text (see plainBaseExtensions), so
+	 * formatting means inserting Markdown syntax at the right range — not
+	 * TipTap marks/headings that the schema doesn't have. Toggling a line
+	 * prefix off is handled here so a second click on "H1" cleans up rather
+	 * than stacking "# # ". */
+	export function applyMarkdownFormat(kind: MarkdownFormat): void {
+		const e = editor;
+		if (!e) return;
+		let { from, to } = e.state.selection;
+		// Mouse/keyboard text selections open the feedback popup, which takes
+		// focus by design — and that clears ProseMirror's selection. Recover
+		// the range the popup captured so a toolbar click formats the selected
+		// text instead of dropping markers at a collapsed cursor.
+		if (
+			from === to &&
+			feedbackSelectionRange &&
+			feedbackSelectionRange.to <= e.state.doc.content.size
+		) {
+			from = feedbackSelectionRange.from;
+			to = feedbackSelectionRange.to;
+		}
+		const wrap = kind === 'bold' ? '**' : kind === 'italic' ? '_' : kind === 'code' ? '`' : null;
+		if (wrap) {
+			const inner = e.state.doc.textBetween(from, to, '\n', '\n');
+			const value = `${wrap}${inner}${wrap}`;
+			const chain = e.chain().focus().insertContentAt({ from, to }, e.schema.text(value));
+			if (from === to) chain.setTextSelection(from + wrap.length).run();
+			else chain.setTextSelection({ from: from + wrap.length, to: to + wrap.length }).run();
+			return;
+		}
+		const resolvedFrom = e.state.doc.resolve(from);
+		const lineStart = resolvedFrom.start(resolvedFrom.depth);
+		const lineEnd = resolvedFrom.end(resolvedFrom.depth);
+		const line = e.state.doc.textBetween(lineStart, lineEnd, '\n', '\n');
+		if (kind === 'h1' || kind === 'h2') {
+			const want = kind === 'h1' ? '# ' : '## ';
+			const existing = line.match(/^(#{1,6})\s/);
+			if (!existing) {
+				e.chain().focus().insertContentAt(lineStart, want).run();
+				return;
+			}
+			const chain = e.chain().focus().deleteRange({
+				from: lineStart,
+				to: lineStart + existing[0].length
+			});
+			// Same level again = toggle off; a different level swaps cleanly.
+			if (existing[1].length !== want.trim().length) chain.insertContentAt(lineStart, want).run();
+			else chain.run();
+			return;
+		}
+		const prefix = kind === 'quote' ? '> ' : kind === 'bullet' ? '- ' : '1. ';
+		const existingPrefix =
+			kind === 'quote'
+				? line.match(/^>\s/)
+				: kind === 'bullet'
+					? line.match(/^[-*]\s/)
+					: line.match(/^\d+\.\s/);
+		if (existingPrefix) {
+			e.chain().focus().deleteRange({ from: lineStart, to: lineStart + existingPrefix[0].length }).run();
+		} else {
+			e.chain().focus().insertContentAt(lineStart, prefix).run();
+		}
+	}
+
+	export function getMetrics(): { words: number; chars: number } {
+		return editor ? textMetrics(docPlainText(editor.state.doc)) : { words: 0, chars: 0 };
 	}
 
 	// Parent reads this before tearing the editor down (Accept / Reject /
@@ -1883,7 +2009,7 @@
 		max-width: 680px;
 		margin: 0 auto;
 		outline: none;
-		font-family: 'Lora', Georgia, serif;
+		font-family: var(--font-serif);
 		font-size: calc(17px * var(--font-scale, 1));
 		line-height: 1.75;
 		color: var(--prose-text);
@@ -2128,7 +2254,7 @@
 		width: 340px;
 		max-width: calc(100vw - 32px);
 		box-sizing: border-box;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		z-index: 100;
 		/* Hard clip in case any child escapes its bounds (long unbreakable
 		 * words in the quoted passage or a feedback label). */
@@ -2255,7 +2381,7 @@
 		border-radius: 8px;
 		background: var(--bg-elevated);
 		box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 12%, transparent);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.freeze-lock-menu-quote {
 		padding: 2px 4px 8px;
@@ -2395,7 +2521,7 @@
 		color: #92400e;
 		border: 1px solid color-mix(in srgb, #f59e0b 40%, transparent);
 		border-radius: 10px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 10px;
 		font-weight: 600;
 		line-height: 1.2;
@@ -2472,7 +2598,7 @@
 	}
 	:global(.media-svg-label) {
 		margin-bottom: 8px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 10.5px;
 		font-weight: 600;
 		color: var(--text-faint);
@@ -2501,7 +2627,7 @@
 		border: 1px dashed var(--border-light);
 		background: var(--bg-surface);
 		color: var(--text-faint);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 12px;
 	}
 	:global(.media-thumb-error-label) {
@@ -2519,7 +2645,7 @@
 		background: var(--bg-elevated);
 		text-decoration: none;
 		color: inherit;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		min-height: 88px;
 		max-width: 560px;
 		transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
@@ -2702,7 +2828,7 @@
 		display: block;
 		max-width: min(100%, 980px);
 		margin: 6px 0 14px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		animation: media-fade-in 180ms ease-out both;
 	}
 	:global(.md-table-label) {
@@ -2772,7 +2898,7 @@
 		padding: 6px 10px;
 		background: var(--bg-elevated);
 		border-bottom: 1px solid var(--border-light);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	:global(.d3-widget-label) {
 		min-width: 0;
@@ -2814,7 +2940,7 @@
 		position: fixed;
 		z-index: 200;
 		max-width: 360px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.16));
 		animation: media-tooltip-in 160ms ease-out both;
 	}
@@ -2847,7 +2973,7 @@
 
 	/* ── Markdown visual rendering (decoration-only) ── */
 	.tiptap-editor :global(.tiptap-plain p.md-heading) {
-		font-family: 'Lora', 'Georgia', serif;
+		font-family: var(--font-serif);
 		color: var(--text);
 	}
 	.tiptap-editor :global(.tiptap-plain p.md-h1) {
@@ -2928,7 +3054,7 @@
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
 		color: var(--accent);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 10px;
 		font-weight: 650;
 		line-height: 1.45;

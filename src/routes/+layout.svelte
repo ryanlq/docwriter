@@ -11,9 +11,19 @@
 {@render children()}
 
 <style>
-	/* The one monospace font for the app, bundled from @fontsource. */
+	/* The app's type system. Lora/Inter carry the Latin text; the CJK faces
+	 * after them keep Chinese prose from falling back to an unrelated glyph
+	 * shape (Songti/SimSun for prose, PingFang/YaHei for chrome). Per-
+	 * character fallback means a mixed sentence stays visually coherent. */
 	:global(:root) {
-		--font-mono: 'Commit Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+		--font-mono:
+			'Commit Mono', ui-monospace, 'SF Mono', Menlo, 'Sarasa Mono SC', 'Noto Sans Mono CJK SC',
+			'NSimSun', 'Microsoft YaHei', monospace;
+		--font-sans:
+			'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+			'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif;
+		--font-serif:
+			'Lora', Georgia, 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
 	}
 
 	/* Global hover tooltip element, owned by src/lib/actions/tooltip.ts.
@@ -25,7 +35,7 @@
 		left: -9999px;
 		max-width: 320px;
 		padding: 6px 9px;
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 12px;
 		line-height: 1.4;
 		color: var(--text);

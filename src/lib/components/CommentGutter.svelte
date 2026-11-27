@@ -782,7 +782,7 @@
 		padding: 0 10px calc(20px + var(--dock-reserved-bottom, 0px));
 		box-sizing: border-box;
 		overflow: visible;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	/* Two real buttons, right-aligned to the cards' edge. No container: a
 	 * solid primary anchors the pair, so neither button floats on the

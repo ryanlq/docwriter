@@ -389,7 +389,7 @@
 	.hooks-panel {
 		width: 480px;
 		padding: 14px 14px 12px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		color: var(--text);
 	}

@@ -128,7 +128,7 @@
 	.ledger {
 		padding: 10px 12px;
 		border-bottom: 1px solid var(--border-light);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 12px;
 	}
 	.ledger-header {

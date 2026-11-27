@@ -464,6 +464,7 @@
 						class:muted-on={muted}
 						onclick={onToggleMuted}
 						aria-pressed={muted}
+						aria-label={muted ? 'Unmute agent' : 'Mute agent'}
 						use:tooltip={muted
 							? 'Unmute the agent. Pending edits will show inline in the editor again.'
 							: 'Mute the agent. Pending edits remain in the comment gutter, but the green/red diff overlay stays hidden until you click a card.'}
@@ -833,7 +834,7 @@
 		display: flex;
 		flex-direction: column;
 		flex-shrink: 0;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 	}
 	/* Floating dock bar — inset from the pane edges with a soft shadow
@@ -1210,7 +1211,7 @@
 		max-height: min(92vh, 960px);
 		display: flex;
 		flex-direction: column;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		color: var(--text);
 	}
 	.expand-header {
@@ -1272,7 +1273,7 @@
 		padding: 22px 28px 24px;
 		max-width: 100%;
 		box-sizing: border-box;
-		font-family: 'Lora', Georgia, 'Times New Roman', serif;
+		font-family: var(--font-serif);
 		font-size: 15px;
 		line-height: 1.55;
 		color: var(--prose-text);
@@ -1284,7 +1285,7 @@
 	.expand-body-inner :global(h1),
 	.expand-body-inner :global(h2),
 	.expand-body-inner :global(h3) {
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 11px;
 		font-weight: 700;
 		text-transform: uppercase;
@@ -1300,7 +1301,7 @@
 	.expand-body-inner :global(h4),
 	.expand-body-inner :global(h5),
 	.expand-body-inner :global(h6) {
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 14px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
@@ -1348,7 +1349,7 @@
 		left: 0;
 		width: 1.3em;
 		text-align: right;
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		font-weight: 600;
 		color: var(--accent-subject);
@@ -1410,7 +1411,7 @@
 	.expand-body-inner :global(table) {
 		border-collapse: collapse;
 		margin: 10px 0;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 	}
 	.expand-body-inner :global(th),

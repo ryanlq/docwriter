@@ -156,12 +156,13 @@
 	});
 </script>
 
-<div class="menu-bar" bind:this={menuBarEl}>
+<div class="menu-bar" role="menubar" aria-label="Main menu" bind:this={menuBarEl}>
 	{#each menus as menu, i (menu.label)}
 		<div class="menu">
 			<button
 				class="menu-trigger"
 				class:open={openMenu === i}
+				role="menuitem"
 				onclick={() => toggleMenu(i)}
 				onmouseenter={() => hoverMenu(i)}
 				aria-haspopup="menu"
@@ -273,7 +274,7 @@
 		display: flex;
 		align-items: stretch;
 		gap: 2px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 	}
 	.menu {

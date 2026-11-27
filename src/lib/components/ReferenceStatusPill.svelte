@@ -17,13 +17,13 @@
 	let loading = $state(true);
 
 	const label = $derived.by(() => {
-		if (loading && !summary) return 'Checking references';
-		if (!summary || summary.status === 'empty') return 'References not provided';
-		if (summary.status === 'ready-to-analyze') return 'Analyze references';
-		if (summary.status === 'analyzing') return 'Analyzing references';
+		if (loading && !summary) return 'Checking style samples';
+		if (!summary || summary.status === 'empty') return 'No style samples';
+		if (summary.status === 'ready-to-analyze') return 'Analyze style samples';
+		if (summary.status === 'analyzing') return 'Analyzing style samples';
 		if (summary.status === 'stale') return 'Update style';
 		if (summary.status === 'error') return 'Analysis failed';
-		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) return 'Calibrate references';
+		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) return 'Calibrate style';
 		if (summary.hasUnpublishedChanges) return 'Finalize style';
 		// Outstanding choices are the dialog's business; the pill only reports
 		// that a style is in force.
@@ -43,14 +43,14 @@
 
 	const hint = $derived.by(() => {
 		if (!summary || summary.status === 'empty') {
-			return 'No writing references yet — the agent has nothing to learn your style from.\nClick to add some.';
+			return 'No style samples yet — the agent has nothing to learn your voice from.\nClick to add a few passages of your own writing.';
 		}
 		if (summary.status === 'ready-to-analyze') {
-			return 'References are added but not analyzed yet.\nClick to run the style analysis.';
+			return 'Style samples are added but not analyzed yet.\nClick to run the analysis.';
 		}
-		if (summary.status === 'analyzing') return 'Measuring your references and drafting style guidance.';
+		if (summary.status === 'analyzing') return 'Measuring your style samples and drafting style guidance.';
 		if (summary.status === 'error') return 'The last style analysis failed.\nClick to see what went wrong.';
-		if (summary.status === 'stale') return 'Your references changed since the last analysis.\nClick to re-run it.';
+		if (summary.status === 'stale') return 'Your style samples changed since the last analysis.\nClick to re-run it.';
 		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) {
 			return 'A few style habits still need your pick between close passages.\nClick to finish calibrating.';
 		}
@@ -60,16 +60,41 @@
 		return 'Your author style is active and guiding the writing agent.';
 	});
 
-	// Poll cadence: 5 s while healthy, doubling to a 60 s cap on failures so a
-	// down/restarting server doesn't log a fetch error every 5 s indefinitely.
+	// Poll cadence: 5 s only while an analysis is actually running, 20 s when
+	// idle, and backing off to a 60 s cap on failures so a stopped server
+	// does not log a fetch error every few seconds. The endpoint supports
+	// ETag/304, so an unchanged profile costs a conditional request with an
+	// empty body.
+	const ACTIVE_POLL_MS = 5_000;
+	const IDLE_POLL_MS = 20_000;
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
-	let pollDelayMs = 5_000;
+	let pollDelayMs = IDLE_POLL_MS;
+	let loadInFlight = false;
+	let lastEtag: string | null = null;
 
-	async function load() {
+	function isHidden(): boolean {
+		return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+	}
+
+	async function load(force = false) {
+		// Both the startup path and the refresh-token effect call load(); one
+		// in-flight request is enough to answer both.
+		if (loadInFlight) return;
+		// A hidden tab has no reader; skip the fetch and let the
+		// visibilitychange handler restart the chain on return.
+		if (!force && isHidden()) return;
+		loadInFlight = true;
 		try {
-			const response = await fetch('/api/style-profile');
+			const response = await fetch('/api/style-profile', {
+				headers: lastEtag ? { 'if-none-match': lastEtag } : undefined
+			});
+			if (response.status === 304) {
+				pollDelayMs = summary?.status === 'analyzing' ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+				return;
+			}
 			if (response.ok) {
-				pollDelayMs = 5_000;
+				const etag = response.headers.get('etag');
+				if (etag) lastEtag = etag;
 				const next: StyleProfileSummary = await response.json();
 				// Only a transition seen while mounted counts: a page opened
 				// onto an already-finished pass should not announce it.
@@ -77,6 +102,7 @@
 					onAnalysisFinished?.(next.unresolvedCount);
 				}
 				summary = next;
+				pollDelayMs = next.status === 'analyzing' ? ACTIVE_POLL_MS : IDLE_POLL_MS;
 			} else {
 				pollDelayMs = Math.min(pollDelayMs * 2, 60_000);
 			}
@@ -85,32 +111,39 @@
 			pollDelayMs = Math.min(pollDelayMs * 2, 60_000);
 		} finally {
 			loading = false;
+			loadInFlight = false;
 		}
 	}
 
 	$effect(() => {
 		refreshToken;
-		void load();
+		void load(true);
 	});
 
 	onMount(() => {
-		const schedule = async () => {
+		const schedule = () => {
+			if (pollTimer) clearTimeout(pollTimer);
 			pollTimer = setTimeout(async () => {
+				pollTimer = undefined;
+				if (isHidden()) return; // resumed by visibilitychange / focus
 				await load();
-				void schedule();
+				schedule();
 			}, pollDelayMs);
 		};
-		void load().then(() => schedule());
+		void load().then(schedule);
 		// Coming back to the window is a strong "recheck now" signal — reset
 		// the backoff so the pill is never stale after an idle period.
-		const onFocus = () => {
-			pollDelayMs = 5_000;
-			void load();
+		const wake = () => {
+			if (isHidden()) return;
+			pollDelayMs = IDLE_POLL_MS;
+			void load(true).then(schedule);
 		};
-		window.addEventListener('focus', onFocus);
+		window.addEventListener('focus', wake);
+		document.addEventListener('visibilitychange', wake);
 		return () => {
 			if (pollTimer) clearTimeout(pollTimer);
-			window.removeEventListener('focus', onFocus);
+			window.removeEventListener('focus', wake);
+			document.removeEventListener('visibilitychange', wake);
 		};
 	});
 </script>

@@ -142,7 +142,7 @@
 	.rules-popover {
 		width: 380px;
 		padding: 12px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.popover-header {
 		margin-bottom: 10px;

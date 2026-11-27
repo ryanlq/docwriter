@@ -1043,7 +1043,7 @@
 		border-radius: 12px;
 		overflow: hidden;
 		box-shadow: 0 32px 80px rgba(0, 0, 0, 0.28);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		color: var(--text);
 		min-height: 0;
 	}
@@ -1232,7 +1232,7 @@
 		border-bottom: none;
 		border-radius: 10px 10px 0 0;
 		box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		flex-shrink: 0;
 	}
 	.context-card-header {

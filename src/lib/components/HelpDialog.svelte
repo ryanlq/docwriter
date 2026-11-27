@@ -18,8 +18,8 @@
 		{ keys: `${mod}+O`, action: 'Open a file into the workspace' },
 		{ keys: `${mod}+S`, action: 'Download the active file' },
 		{ keys: `${mod}+/`, action: 'Toggle a source comment (code / LaTeX tabs)' },
-		{ keys: `${mod}+B`, action: 'Bold' },
-		{ keys: `${mod}+I`, action: 'Italic' },
+		{ keys: `${mod}+B`, action: 'Bold — wraps the selection in **' },
+		{ keys: `${mod}+I`, action: 'Italic — wraps the selection in _' },
 		{ keys: `${mod}+Z`, action: 'Undo' },
 		{ keys: `${mod}+Shift+Z`, action: 'Redo' },
 		{ keys: 'Esc', action: 'Close menus, dialogs, and the agent dock' }
@@ -82,6 +82,27 @@
 				</section>
 
 				<section>
+					<h3>Markdown you can type</h3>
+					<p class="md-intro">
+						DocWriter stores plain text. The format bar (above the page) and these shortcuts
+						insert the Markdown syntax itself, so your file stays portable.
+					</p>
+					<table class="md-table">
+						<tbody>
+							<tr><td class="syntax"><code>**bold**</code></td><td>Bold text</td></tr>
+							<tr><td class="syntax"><code>_italic_</code></td><td>Italic text</td></tr>
+							<tr><td class="syntax"><code>`code`</code></td><td>Inline code</td></tr>
+							<tr><td class="syntax"><code># Heading</code></td><td>Level-1 heading</td></tr>
+							<tr><td class="syntax"><code>## Heading</code></td><td>Level-2 heading</td></tr>
+							<tr><td class="syntax"><code>&gt; quote</code></td><td>Block quote</td></tr>
+							<tr><td class="syntax"><code>- item</code></td><td>Bullet list</td></tr>
+							<tr><td class="syntax"><code>1. item</code></td><td>Numbered list</td></tr>
+							<tr><td class="syntax"><code>[text](url)</code></td><td>Link</td></tr>
+						</tbody>
+					</table>
+				</section>
+
+				<section>
 					<h3>More</h3>
 					<ul class="links">
 						{#each links as link (link.href)}
@@ -119,7 +140,7 @@
 		border: 1px solid var(--border-light);
 		border-radius: 12px;
 		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		color: var(--text);
 	}
 	.help-header {
@@ -183,6 +204,23 @@
 	.help-body td.keys {
 		width: 132px;
 		white-space: nowrap;
+	}
+	.md-intro {
+		margin: 0 0 8px;
+		color: var(--text-secondary);
+	}
+	.md-table td.syntax {
+		width: 132px;
+		white-space: nowrap;
+	}
+	.md-table code {
+		padding: 1px 5px;
+		border-radius: 4px;
+		background: var(--bg-surface);
+		border: 1px solid var(--border-light);
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+		color: var(--text-secondary);
 	}
 	kbd {
 		display: inline-block;

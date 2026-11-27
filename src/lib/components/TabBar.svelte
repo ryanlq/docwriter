@@ -340,18 +340,22 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 16px;
-		height: 16px;
+		/* 22px is the smallest hit area that is still reliable with a mouse;
+		 * the 11px glyph keeps the tab visually light. */
+		width: 22px;
+		height: 22px;
+		margin-right: -4px;
 		border: none;
 		background: transparent;
 		color: var(--text-faint);
-		border-radius: 3px;
+		border-radius: 4px;
 		cursor: pointer;
 		padding: 0;
 		opacity: 0;
 		transition: opacity 0.12s, background 0.12s, color 0.12s;
 	}
-	.tab:hover .tab-close {
+	.tab:hover .tab-close,
+	.tab:focus-within .tab-close {
 		opacity: 1;
 	}
 	.tab-close:hover {
@@ -432,7 +436,7 @@
 		border-radius: 6px;
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 2px 4px rgba(0, 0, 0, 0.04);
 		padding: 4px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 	}
 	.tab-menu-item {

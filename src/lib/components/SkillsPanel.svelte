@@ -269,7 +269,7 @@
 		max-width: calc(100vw - 32px);
 		box-sizing: border-box;
 		padding: 14px 16px 16px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		color: var(--text);
 	}

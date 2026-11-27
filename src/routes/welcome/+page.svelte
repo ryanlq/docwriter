@@ -396,7 +396,7 @@
 		height: auto !important;
 	}
 	.page {
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+		font-family: var(--font-sans);
 		color: #1a1a1a;
 		opacity: 0;
 		transition: opacity 300ms ease;
@@ -416,7 +416,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
-		font-family: 'Lora', Georgia, serif;
+		font-family: var(--font-serif);
 		font-size: 20px;
 		font-weight: 600;
 		color: #1a1a1a;
@@ -447,7 +447,7 @@
 	}
 	h1 {
 		margin: 0 0 10px;
-		font-family: 'Lora', Georgia, serif;
+		font-family: var(--font-serif);
 		font-size: 40px;
 		font-weight: 700;
 		letter-spacing: -0.02em;
@@ -508,7 +508,7 @@
 	}
 	.tb-logo {
 		margin-left: 10px;
-		font-family: 'Lora', Georgia, serif;
+		font-family: var(--font-serif);
 		font-size: 13px;
 		font-weight: 600;
 		color: #333;
@@ -883,7 +883,7 @@
 	.research h2,
 	.start h2,
 	.involved h2 {
-		font-family: 'Lora', Georgia, serif;
+		font-family: var(--font-serif);
 		font-size: 23px;
 		font-weight: 600;
 		margin: 0 0 12px;
@@ -916,7 +916,7 @@
 	}
 	.research-card h3 {
 		margin: 0 0 6px;
-		font-family: 'Lora', Georgia, serif;
+		font-family: var(--font-serif);
 		font-size: 15px;
 	}
 	.research-card p {
@@ -984,7 +984,7 @@
 		color: #888;
 	}
 	.footer-name {
-		font-family: 'Lora', Georgia, serif;
+		font-family: var(--font-serif);
 		font-weight: 600;
 		color: #555;
 	}

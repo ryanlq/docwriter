@@ -373,7 +373,7 @@
 		max-height: min(80vh, 720px);
 		display: flex;
 		flex-direction: column;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		color: var(--text);
 	}
 	.agent-modal--plan {
@@ -433,14 +433,14 @@
 		padding: 18px 24px 20px;
 		max-width: 100%;
 		box-sizing: border-box;
-		font-family: 'Lora', Georgia, 'Times New Roman', serif;
+		font-family: var(--font-serif);
 		font-size: 14.5px;
 		line-height: 1.45;
 		letter-spacing: 0;
 		color: var(--prose-text);
 	}
 	.modal-body.plan-body :global(h3) {
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 11px;
 		font-weight: 700;
 		text-transform: uppercase;
@@ -455,7 +455,7 @@
 	.modal-body.plan-body :global(h4),
 	.modal-body.plan-body :global(h5),
 	.modal-body.plan-body :global(h6) {
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 14px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
@@ -499,7 +499,7 @@
 		left: 0;
 		width: 1.2em;
 		text-align: right;
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		font-weight: 600;
 		color: var(--accent-subject);

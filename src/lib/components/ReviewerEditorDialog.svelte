@@ -170,7 +170,7 @@
 		width: min(480px, 100%);
 		display: flex;
 		flex-direction: column;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		color: var(--text);
 	}
 	.dialog-header {

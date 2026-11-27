@@ -65,7 +65,7 @@
 		gap: 8px;
 		width: 280px;
 		max-width: calc(100vw - 48px);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		pointer-events: none;
 	}
 	.toast {

@@ -187,7 +187,7 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.pill-wrap {
 		position: relative;

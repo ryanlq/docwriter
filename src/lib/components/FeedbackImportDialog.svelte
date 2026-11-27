@@ -344,7 +344,7 @@
 		background: var(--bg-elevated);
 		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.08);
 		color: var(--text);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.dialog-header {
 		display: flex;

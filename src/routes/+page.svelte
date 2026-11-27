@@ -6,12 +6,10 @@
 	import MenuBar, { type MenuSpec } from '$lib/components/MenuBar.svelte';
 	import ModelPicker from '$lib/components/ModelPicker.svelte';
 	import ReferenceStatusPill from '$lib/components/ReferenceStatusPill.svelte';
-	import ReferenceCalibrationDialog from '$lib/components/ReferenceCalibrationDialog.svelte';
 	import OutlinePane from '$lib/components/OutlinePane.svelte';
 	import FileTree from '$lib/components/FileTree.svelte';
 	import type { FileEntry } from '$lib/components/FileTree.svelte';
 	import TiptapEditor from '$lib/editor/TiptapEditor.svelte';
-	import PdfViewerPane from '$lib/components/PdfViewerPane.svelte';
 	import { isPdfPath } from '$lib/shared/file-kinds';
 	import AgentDockShell from '$lib/components/AgentDockShell.svelte';
 	import ToastStack from '$lib/components/ToastStack.svelte';
@@ -32,6 +30,17 @@
 	import CustomModelDialog from '$lib/components/CustomModelDialog.svelte';
 	import SessionBrowser from '$lib/components/SessionBrowser.svelte';
 	import HelpDialog from '$lib/components/HelpDialog.svelte';
+	import {
+		Bold,
+		Italic,
+		Code,
+		Heading1,
+		Heading2,
+		Quote,
+		List,
+		ListOrdered,
+		BookOpen
+	} from 'lucide-svelte';
 	import { themes, applyTheme } from '$lib/themes';
 	import { proposalFingerprints, summarizeThreadMarks, type ThreadMarkSummary } from '$lib/shared/proposals';
 	import {
@@ -176,7 +185,21 @@
 		focusEditor: (opts?: { scrollIntoView?: boolean }) => void;
 		flashAcceptedRange: (text: string) => void;
 		markThreadAwaiting: (threadId: string) => void;
+		/** Insert Markdown syntax around the selection or at the line start.
+		 *  The editor schema is plain text, so "bold" is literal **text**. */
+		applyMarkdownFormat: (kind: MarkdownFormat) => void;
+		getMetrics: () => { words: number; chars: number };
 	};
+
+	type MarkdownFormat =
+		| 'bold'
+		| 'italic'
+		| 'code'
+		| 'h1'
+		| 'h2'
+		| 'quote'
+		| 'bullet'
+		| 'ordered';
 
 	let rendering = $state(false);
 	isRendering.subscribe((v) => (rendering = v));
@@ -360,6 +383,42 @@
 	});
 
 	let editorRef: EditorRef | undefined = $state();
+	// ---- Editor status bar ------------------------------------------------
+	// Fed by TiptapEditor's debounced metrics; the save pill is optimistic
+	// (autosave has no per-keystroke round trip worth exposing) and settles
+	// back to "Saved" once typing pauses.
+	let editorWords = $state(0);
+	let editorChars = $state(0);
+	let saveState = $state<'saved' | 'saving'>('saved');
+	let syncConnected = $state(true);
+	let saveStateTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function onEditorMetrics(metrics: { words: number; chars: number; changed: boolean }) {
+		editorWords = metrics.words;
+		editorChars = metrics.chars;
+		if (!metrics.changed) return;
+		saveState = 'saving';
+		if (saveStateTimer) clearTimeout(saveStateTimer);
+		saveStateTimer = setTimeout(() => {
+			saveStateTimer = undefined;
+			saveState = 'saved';
+		}, 1200);
+	}
+
+	function formatFromToolbar(kind: MarkdownFormat) {
+		editorRef?.applyMarkdownFormat(kind);
+	}
+
+	/** Keep the editor's selection (and focus) while a toolbar button is
+	 *  pressed — a plain click would blur the editor and collapse it. Stop
+	 *  propagation too: the editor's window-level outside-mousedown handler
+	 *  would otherwise close the feedback popup and collapse the very
+	 *  selection the format button is about to wrap. */
+	function preventMousedown(event: MouseEvent) {
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
 	// FileTree instance handle. Used to nudge the sidebar to re-fetch when
 	// the agent creates a workspace file via write_doc — the new file ends
 	// up in `tabs.order` (which we observe below) but FileTree caches its
@@ -2746,6 +2805,54 @@ When you're done, delete this file from the Files pane.
 	}
 
 	let docLoaded = $state(false);
+
+	// Page title mirrors the open file; a trailing dot marks pending
+	// keystrokes so the browser tab is informative when DocWriter is one of
+	// several tabs. $effect only runs in the browser, so SSR is unaffected.
+	$effect(() => {
+		const path = activeTabFilePath;
+		const name = path ? (path.split('/').pop() ?? path) : '';
+		document.title = name ? `${name}${saveState === 'saving' ? ' •' : ''} — DocWriter` : 'DocWriter';
+	});
+
+	// Per-document status must not leak across tabs: a word count or
+	// "Saving…" left over from the previous file would be misleading.
+	$effect(() => {
+		activeTabFilePath;
+		editorWords = 0;
+		editorChars = 0;
+		saveState = 'saved';
+		syncConnected = true;
+	});
+
+	// PDF.js and the style-calibration dialog are large and only needed on
+	// demand; loading them through `import()` keeps them out of the initial
+	// Markdown-editing bundle.
+	let PdfViewerPane = $state<Component<{ path: string }> | null>(null);
+	let ReferenceCalibrationDialog = $state<Component<{
+		open: boolean;
+		provider: string;
+		model?: string;
+		onClose: () => void;
+		onChanged?: () => void;
+		onFinalized?: (skillId: string) => void;
+	}> | null>(null);
+
+	$effect(() => {
+		const needsPdf =
+			(docLoaded && !!activeTabFilePath && activeTabIsPdf) || (splitPreviewOpen && !!splitPreviewPath);
+		if (needsPdf && !PdfViewerPane) {
+			void import('$lib/components/PdfViewerPane.svelte').then((m) => (PdfViewerPane = m.default));
+		}
+	});
+
+	$effect(() => {
+		if (styleDialogOpen && !ReferenceCalibrationDialog) {
+			void import('$lib/components/ReferenceCalibrationDialog.svelte').then(
+				(m) => (ReferenceCalibrationDialog = m.default)
+			);
+		}
+	});
 	/** Stays true after the first session hydrate. Tab switches flip
 	 * `docLoaded` to remount TiptapEditor; the agent dock must NOT follow
 	 * that — remounting it used to wipe an in-progress Chat draft. */
@@ -2870,6 +2977,7 @@ When you're done, delete this file from the Files pane.
 		// agent's proposals never arrive — the agent reports an edit that the
 		// document never shows. Say so where the author is looking.
 		stopSyncConnectionWatch = onSyncConnectionChange(({ tabId, connected }) => {
+			if (tabId === get(activeTab)) syncConnected = connected;
 			pushHistory({
 				type: 'notification',
 				timestamp: Date.now(),
@@ -3528,14 +3636,16 @@ When you're done, delete this file from the Files pane.
 		900px for the full layout.
 	</div>
 
-	<ReferenceCalibrationDialog
-		open={styleDialogOpen}
-		provider={currentProvider}
-		{model}
-		onClose={() => (styleDialogOpen = false)}
-		onChanged={() => (styleRefreshToken += 1)}
-		onFinalized={notifyAgentOfFinalizedStyle}
-	/>
+	{#if ReferenceCalibrationDialog}
+		<ReferenceCalibrationDialog
+			open={styleDialogOpen}
+			provider={currentProvider}
+			{model}
+			onClose={() => (styleDialogOpen = false)}
+			onChanged={() => (styleRefreshToken += 1)}
+			onFinalized={notifyAgentOfFinalizedStyle}
+		/>
+	{/if}
 
 	{#snippet rulesPanelSnippet()}
 		<RulesPanel onSubmit={(trigger) => void submit(trigger)} />
@@ -3562,6 +3672,7 @@ When you're done, delete this file from the Files pane.
 	{/snippet}
 
 	<div class="toolbar">
+		<span class="toolbar-label">Writing rules</span>
 		<RulesPillBar onSubmit={(trigger) => void submit(trigger)} />
 	</div>
 
@@ -3619,6 +3730,96 @@ When you're done, delete this file from the Files pane.
 							</div>
 						{/if}
 					</div>
+					{#if docLoaded && activeTabFilePath && !activeTabIsPdf}
+						<!-- The editor schema is plain text, so every control inserts
+						     literal Markdown syntax instead of styling nodes. -->
+						<div class="format-bar" role="toolbar" aria-label="Markdown formatting">
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('bold')}
+								title="Bold — wraps the selection in **"
+								aria-label="Bold"
+							>
+								<Bold size={14} />
+							</button>
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('italic')}
+								title="Italic — wraps the selection in _"
+								aria-label="Italic"
+							>
+								<Italic size={14} />
+							</button>
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('code')}
+								title="Inline code — wraps the selection in backticks"
+								aria-label="Inline code"
+							>
+								<Code size={14} />
+							</button>
+							<span class="format-sep" aria-hidden="true"></span>
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('h1')}
+								title="Heading 1 — toggles a # prefix"
+								aria-label="Heading 1"
+							>
+								<Heading1 size={14} />
+							</button>
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('h2')}
+								title="Heading 2 — toggles a ## prefix"
+								aria-label="Heading 2"
+							>
+								<Heading2 size={14} />
+							</button>
+							<span class="format-sep" aria-hidden="true"></span>
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('quote')}
+								title="Block quote — toggles a > prefix"
+								aria-label="Block quote"
+							>
+								<Quote size={14} />
+							</button>
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('bullet')}
+								title="Bullet list — toggles a - prefix"
+								aria-label="Bullet list"
+							>
+								<List size={14} />
+							</button>
+							<button
+								class="format-btn"
+								onmousedown={preventMousedown}
+								onclick={() => formatFromToolbar('ordered')}
+								title="Numbered list — toggles a 1. prefix"
+								aria-label="Numbered list"
+							>
+								<ListOrdered size={14} />
+							</button>
+							<span class="format-spacer"></span>
+							<button
+								class="format-btn format-help"
+								onmousedown={preventMousedown}
+								onclick={() => (helpOpen = true)}
+								title="Open the Markdown cheat sheet"
+							>
+								<BookOpen size={13} />
+								<span>Markdown</span>
+							</button>
+						</div>
+					{/if}
 					{#if docLoaded && activeTabFilePath}
 						{#key activeTabFilePath}
 						<AgentModal
@@ -3628,13 +3829,18 @@ When you're done, delete this file from the Files pane.
 							onRejectPlan={(id, feedback) => rejectPlanProposal(id, feedback)}
 						/>
 						{#if activeTabIsPdf}
-							<PdfViewerPane path={activeTabFilePath} />
+							{#if PdfViewerPane}
+								<PdfViewerPane path={activeTabFilePath} />
+							{:else}
+								<div class="pane-loading">Loading PDF viewer…</div>
+							{/if}
 						{:else}
 							<TiptapEditor
 								tabId={activeTabFilePath}
 								bind:this={editorRef}
 								onSubmit={(trigger) => submit(trigger)}
 								initialScrollTop={pendingScrollRestore}
+								onMetrics={onEditorMetrics}
 								onAcceptThread={(threadId) => void acceptThread(threadId)}
 								onRejectThread={(threadId) => void rejectThread(threadId)}
 								onAcceptAll={() => void acceptAllThreads()}
@@ -3681,6 +3887,30 @@ When you're done, delete this file from the Files pane.
 							{/if}
 						</div>
 					{/if}
+					{#if docLoaded && activeTabFilePath}
+						<div class="editor-statusbar">
+							<span
+								class="status-item"
+								title={syncConnected
+									? 'Live sync with the local server'
+									: 'Lost the live connection — changes sync after reconnecting'}
+							>
+								<span class="status-dot" class:offline={!syncConnected}></span>
+								{syncConnected ? 'Connected' : 'Reconnecting'}
+							</span>
+							<span class="status-sep" aria-hidden="true">·</span>
+							<span class="status-item">{saveState === 'saving' ? 'Saving…' : 'Saved'}</span>
+							{#if !activeTabIsPdf}
+								<span class="status-sep" aria-hidden="true">·</span>
+								<span class="status-item"
+									>{editorWords.toLocaleString()}
+									{editorWords === 1 ? 'word' : 'words'}</span
+								>
+								<span class="status-sep" aria-hidden="true">·</span>
+								<span class="status-item">{editorChars.toLocaleString()} chars</span>
+							{/if}
+						</div>
+					{/if}
 				</section>
 				{#if splitPreviewOpen && splitPreviewPath}
 					<PanelResizer onResize={resizeSplitPreview} />
@@ -3689,7 +3919,11 @@ When you're done, delete this file from the Files pane.
 						aria-label="PDF preview"
 						style:--split-preview-width="{splitPreviewWidth}px"
 					>
-						<PdfViewerPane path={splitPreviewPath} />
+						{#if PdfViewerPane}
+							<PdfViewerPane path={splitPreviewPath} />
+						{:else}
+							<div class="pane-loading">Loading preview…</div>
+						{/if}
 					</aside>
 				{/if}
 			</div>
@@ -3808,11 +4042,11 @@ When you're done, delete this file from the Files pane.
 		--editor-grid-gap: 18px;
 		background: var(--canvas);
 		color: var(--text);
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 	}
 	:global(body) {
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.header {
 		display: flex;
@@ -3894,10 +4128,22 @@ When you're done, delete this file from the Files pane.
 	.toolbar {
 		display: flex;
 		align-items: center;
+		gap: 8px;
 		padding: 4px 16px;
 		border-bottom: 1px solid var(--border-light);
 		background: var(--header-bg);
 		flex-shrink: 0;
+	}
+	/* A lone "Add rule" chip read as a leftover control; the quiet label
+	 * gives the row a subject even when no rules exist yet. */
+	.toolbar-label {
+		flex-shrink: 0;
+		font-size: 10.5px;
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--text-faint);
+		user-select: none;
 	}
 	.body {
 		display: flex;
@@ -3969,6 +4215,98 @@ When you're done, delete this file from the Files pane.
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
+	}
+	/* Markdown format bar: compact row of glyph buttons under the tab strip.
+	 * Buttons keep the editor from losing focus on mousedown (preventMousedown),
+	 * so a click formats the current selection instead of collapsing it. */
+	.format-bar {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		padding: 3px 12px;
+		border-bottom: 1px solid var(--border-light);
+		background: var(--header-bg);
+		flex-shrink: 0;
+	}
+	.format-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--text-secondary);
+		cursor: pointer;
+	}
+	.format-btn:hover {
+		background: var(--bg-hover);
+		color: var(--text);
+	}
+	.format-btn:active {
+		background: var(--bg-surface);
+	}
+	.format-sep {
+		width: 1px;
+		height: 16px;
+		margin: 0 4px;
+		background: var(--border-light);
+	}
+	.format-spacer {
+		flex: 1 1 auto;
+	}
+	.format-help {
+		width: auto;
+		gap: 5px;
+		padding: 0 9px;
+		font: inherit;
+		font-size: 12px;
+		color: var(--text-faint);
+	}
+	.format-help:hover {
+		color: var(--text-secondary);
+	}
+	/* Quiet status strip at the bottom of the editor column. */
+	.editor-statusbar {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 16px;
+		border-top: 1px solid var(--border-light);
+		background: var(--header-bg);
+		color: var(--text-faint);
+		font-size: 11.5px;
+		flex-shrink: 0;
+		user-select: none;
+	}
+	.status-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		white-space: nowrap;
+	}
+	.status-sep {
+		color: var(--border);
+	}
+	.status-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--diff-added-color);
+	}
+	.status-dot.offline {
+		background: var(--diff-removed-color);
+	}
+	.pane-loading {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: 1 1 auto;
+		min-height: 120px;
+		color: var(--text-faint);
+		font-size: 12.5px;
 	}
 	.source-preview-layout.split-preview-open .source-workspace {
 		flex: 1 1 auto;
@@ -4058,7 +4396,7 @@ When you're done, delete this file from the Files pane.
 		text-align: center;
 		gap: 10px;
 		color: var(--text-secondary);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.empty-editor-title {
 		font-size: 18px;

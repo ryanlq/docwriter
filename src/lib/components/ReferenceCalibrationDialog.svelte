@@ -635,6 +635,7 @@
 	<div class="backdrop" role="presentation" onclick={closeOnBackdrop} transition:fade={{ duration: 120 }}>
 		<div
 			class="dialog"
+			class:compact={step === 'welcome'}
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="reference-dialog-title"
@@ -642,7 +643,7 @@
 		>
 			<div class="dialog-header">
 				{#if step === 'welcome'}
-					<span id="reference-dialog-title">Get started</span>
+					<span id="reference-dialog-title">Style setup</span>
 					<div class="header-actions">
 						<button class="icon-btn" onclick={onClose} aria-label="Close"><X size={14} /></button>
 					</div>
@@ -655,7 +656,7 @@
 			</div>
 
 			{#if step !== 'welcome'}
-				<nav class="steps" aria-label="Reference setup steps">
+				<nav class="steps" aria-label="Style sample setup steps">
 					<button class:current={step === 'sources'} onclick={() => (step = 'sources')}>
 						<span class="step-num">1</span>
 						Sources
@@ -701,7 +702,7 @@
 									<span class="welcome-card-icon"><FileStack size={22} /></span>
 									<h3>Add writing samples</h3>
 									<p>Paste 3–5 passages from your own writing. DocWriter will analyze your style and generate a skill for you.</p>
-									<span class="welcome-card-cta">Get started</span>
+									<span class="welcome-card-cta">Add samples</span>
 								</button>
 								<div class="welcome-card">
 									<span class="welcome-card-icon"><Upload size={22} /></span>
@@ -1201,7 +1202,21 @@
 		background: var(--bg-elevated);
 		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.08);
 		color: var(--text);
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
+	}
+	/* The welcome step is a chooser, not a workspace: a full-height sheet left
+	 * two cards floating in empty space on a 1280×800 screen. */
+	.dialog.compact {
+		width: min(780px, calc(100vw - 24px));
+		height: auto;
+		max-height: min(88vh, 680px);
+	}
+	.dialog.compact .dialog-body {
+		flex: 0 1 auto;
+		overflow: auto;
+	}
+	.dialog.compact .step-welcome {
+		height: auto;
 	}
 	/* Title and tabs form one header block with a single rule beneath it —
 	 * a bordered title bar stacked on a bordered tab bar read as two stripes. */

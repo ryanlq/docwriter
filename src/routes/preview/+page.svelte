@@ -611,7 +611,7 @@
 		margin: 0;
 		padding: 0;
 		height: 100%;
-		font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+		font-family: var(--font-sans);
 		background: var(--bg, #1a1a1a);
 		color: var(--text, #e8e8e8);
 	}

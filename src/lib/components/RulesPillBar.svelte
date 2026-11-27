@@ -545,7 +545,7 @@
 		border-radius: 10px;
 		box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
 		z-index: 201;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.popover-header {
 		display: flex;

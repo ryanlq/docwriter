@@ -216,7 +216,7 @@
 		width: 100%;
 		box-sizing: border-box;
 		padding: 12px 14px;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: var(--font-sans);
 		font-size: 13px;
 		color: var(--text);
 		display: flex;
