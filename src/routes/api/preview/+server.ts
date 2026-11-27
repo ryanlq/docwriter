@@ -14,7 +14,7 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
-import { extname, isAbsolute, resolve } from 'path';
+import { extname, isAbsolute, relative, resolve, sep } from 'path';
 import { WORKSPACE_ROOT } from '$lib/server/document-files';
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -48,7 +48,14 @@ function resolveSafe(requested: string): string | null {
 			return WORKSPACE_ROOT;
 		}
 	})();
-	if (real !== rootReal && !real.startsWith(rootReal + '/')) return null;
+	// `startsWith(rootReal + '/')` never matches on Windows (paths use `\`),
+	// so every legitimate preview 403'd there. Compare via relative(): it
+	// handles both separators, and returns an absolute path (or `..`) for
+	// anything outside the root — including a different drive.
+	if (real !== rootReal) {
+		const rel = relative(rootReal, real);
+		if (isAbsolute(rel) || rel.startsWith('..') || rel.split(sep).includes('..')) return null;
+	}
 	return real;
 }
 
@@ -63,14 +70,20 @@ export const GET: RequestHandler = async ({ url }) => {
 	const ext = extname(real).toLowerCase();
 	const contentType = MIME_BY_EXT[ext] ?? 'application/octet-stream';
 	const body = readFileSync(real);
-	return new Response(body, {
-		headers: {
-			'Content-Type': contentType,
-			'Content-Length': String(body.byteLength),
-			'Cache-Control': 'no-store',
-			// Allow the PDF.js viewer (loaded from /pdfjs/web/viewer.html
-			// in the same origin) to fetch this file.
-			'X-Content-Type-Options': 'nosniff'
-		}
-	});
+	const headers: Record<string, string> = {
+		'Content-Type': contentType,
+		'Content-Length': String(body.byteLength),
+		'Cache-Control': 'no-store',
+		// Allow the PDF.js viewer (loaded from /pdfjs/web/viewer.html
+		// in the same origin) to fetch this file.
+		'X-Content-Type-Options': 'nosniff'
+	};
+	// HTML/SVG previews are user-generated active content. The preview iframe
+	// already drops same-origin, but the Raw button navigates directly to
+	// this URL — a CSP sandbox keeps scripts in an opaque origin there too,
+	// so generated markup can never reach the app's DOM or /api endpoints.
+	if (ext === '.html' || ext === '.htm' || ext === '.svg') {
+		headers['Content-Security-Policy'] = 'sandbox allow-scripts allow-popups allow-forms allow-modals';
+	}
+	return new Response(body, { headers });
 };

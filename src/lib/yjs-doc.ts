@@ -37,16 +37,36 @@ function wsUrl(): string {
 
 const registry = new Map<string, TabDoc>();
 
-function waitForSynced(provider: HocuspocusProvider): Promise<void> {
-	return new Promise((resolve) => {
+/** First Hocuspocus `synced` for a new provider. Rejects after `timeoutMs`
+ * instead of hanging forever: `loadTab` awaits this before hydrating review
+ * state, and a provider that can never sync (WS port busy, server-side
+ * mismatch, firewall) used to leave that await pending — the tab silently
+ * stayed half-loaded with no error anywhere. */
+function waitForSynced(provider: HocuspocusProvider, timeoutMs = 12_000): Promise<void> {
+	return new Promise((resolve, reject) => {
 		if (provider.synced) {
 			resolve();
 			return;
 		}
-		const onSynced = () => {
+		let settled = false;
+		const finish = (err?: Error) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
 			provider.off('synced', onSynced);
-			resolve();
+			if (err) reject(err);
+			else resolve();
 		};
+		const onSynced = () => finish();
+		const timer = setTimeout(
+			() =>
+				finish(
+					new Error(
+						'Could not sync this document with the docwriter server within 12 s — real-time editing is offline. Check that the app server is running (and that its Y.Doc port is reachable), then reload the page.'
+					)
+				),
+			timeoutMs
+		);
 		provider.on('synced', onSynced);
 	});
 }

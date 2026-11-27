@@ -10,25 +10,42 @@
 	let { onOpenThread, onDismiss }: Props = $props();
 
 	let importState = $state<FeedbackImportState | null>(null);
-	let pollInterval: ReturnType<typeof setInterval> | undefined;
+	let pollTimer: ReturnType<typeof setTimeout> | undefined;
+	// 2 s cadence while healthy; doubles to a 60 s cap on failures so a dead
+	// server doesn't log a failed fetch every 2 s forever.
+	let pollDelayMs = 2_000;
+	let stopped = false;
 
 	async function fetchState() {
 		try {
 			const res = await fetch('/api/feedback-import');
+			if (!res.ok) {
+				pollDelayMs = Math.min(pollDelayMs * 2, 60_000);
+				return;
+			}
+			pollDelayMs = 2_000;
 			const data = await res.json();
 			importState = data.import ?? null;
 		} catch {
-			/* ignore */
+			pollDelayMs = Math.min(pollDelayMs * 2, 60_000);
 		}
 	}
 
+	function schedule() {
+		pollTimer = setTimeout(async () => {
+			if (stopped) return;
+			await fetchState();
+			if (!stopped) schedule();
+		}, pollDelayMs);
+	}
+
 	onMount(() => {
-		void fetchState();
-		pollInterval = setInterval(fetchState, 2000);
+		void fetchState().then(schedule);
 	});
 
 	onDestroy(() => {
-		if (pollInterval) clearInterval(pollInterval);
+		stopped = true;
+		if (pollTimer) clearTimeout(pollTimer);
 	});
 
 	let counts = $derived.by(() => {

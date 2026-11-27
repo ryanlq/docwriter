@@ -16,7 +16,7 @@
  * MUST re-resolve the live Hocuspocus Document at flush time to avoid writing
  * stale content from a doc that has since been unloaded.
  */
-import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'fs';
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync, mkdirSync, unlinkSync } from 'fs';
 import { dirname } from 'path';
 import * as Y from 'yjs';
 import { getDb } from './db';
@@ -239,7 +239,23 @@ function writeTabFile(tabId: string, ydoc: Y.Doc) {
 	// build tooling), the next flush must recreate it, not no-op.
 	if (lastWrittenContent.get(tabId) === content && existsSync(path)) return;
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, content);
+	// Write-then-rename: a crash or power loss mid-write used to leave a
+	// truncated/empty .md (the user's only on-disk copy — the CRDT log is a
+	// recovery aid, not what people open in other editors). rename is atomic
+	// on both POSIX and NTFS, so the file is always either the old or the new
+	// complete content. Unique temp name: several tabs can share a basename.
+	const tmp = `${path}.${process.pid}.${Date.now().toString(36)}.tmp`;
+	try {
+		writeFileSync(tmp, content);
+		renameSync(tmp, path);
+	} catch (err) {
+		try {
+			unlinkSync(tmp);
+		} catch {
+			/* temp already gone */
+		}
+		throw err;
+	}
 	lastWrittenContent.set(tabId, content);
 	lastWrittenByPath.set(path, content);
 }

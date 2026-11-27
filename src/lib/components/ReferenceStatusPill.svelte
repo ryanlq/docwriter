@@ -60,10 +60,16 @@
 		return 'Your author style is active and guiding the writing agent.';
 	});
 
+	// Poll cadence: 5 s while healthy, doubling to a 60 s cap on failures so a
+	// down/restarting server doesn't log a fetch error every 5 s indefinitely.
+	let pollTimer: ReturnType<typeof setTimeout> | undefined;
+	let pollDelayMs = 5_000;
+
 	async function load() {
 		try {
 			const response = await fetch('/api/style-profile');
 			if (response.ok) {
+				pollDelayMs = 5_000;
 				const next: StyleProfileSummary = await response.json();
 				// Only a transition seen while mounted counts: a page opened
 				// onto an already-finished pass should not announce it.
@@ -71,9 +77,12 @@
 					onAnalysisFinished?.(next.unresolvedCount);
 				}
 				summary = next;
+			} else {
+				pollDelayMs = Math.min(pollDelayMs * 2, 60_000);
 			}
 		} catch {
 			// Keep the last known status while the local server reconnects.
+			pollDelayMs = Math.min(pollDelayMs * 2, 60_000);
 		} finally {
 			loading = false;
 		}
@@ -85,11 +94,23 @@
 	});
 
 	onMount(() => {
-		const interval = window.setInterval(load, 5000);
-		window.addEventListener('focus', load);
+		const schedule = async () => {
+			pollTimer = setTimeout(async () => {
+				await load();
+				void schedule();
+			}, pollDelayMs);
+		};
+		void load().then(() => schedule());
+		// Coming back to the window is a strong "recheck now" signal — reset
+		// the backoff so the pill is never stale after an idle period.
+		const onFocus = () => {
+			pollDelayMs = 5_000;
+			void load();
+		};
+		window.addEventListener('focus', onFocus);
 		return () => {
-			window.clearInterval(interval);
-			window.removeEventListener('focus', load);
+			if (pollTimer) clearTimeout(pollTimer);
+			window.removeEventListener('focus', onFocus);
 		};
 	});
 </script>

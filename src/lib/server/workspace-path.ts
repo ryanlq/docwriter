@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'fs';
-import { dirname, relative, resolve, sep } from 'path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'path';
 import { error } from '@sveltejs/kit';
 
 const ROOT = process.env.DOCWRITER_ROOT || process.cwd();
@@ -7,7 +7,11 @@ const ROOT_REAL = existsSync(ROOT) ? realpathSync(ROOT) : resolve(ROOT);
 
 function assertWithinRoot(realPath: string, relPath: string): void {
 	const rel = relative(ROOT_REAL, realPath);
-	if (rel.startsWith('..') || rel === '..' || rel.split(sep).includes('..')) {
+	// `relative()` on Windows returns an ABSOLUTE path when the two paths are
+	// on different drives (or one is UNC) — it never contains "..". Checking
+	// only for ".." let `resolveWorkspacePath('D:/pwned')` through. "" (the
+	// root itself) is the one legitimate absolute-free value.
+	if (isAbsolute(rel) || rel.startsWith('..') || rel.split(sep).includes('..')) {
 		throw error(400, `Path escapes workspace root: ${relPath}`);
 	}
 }

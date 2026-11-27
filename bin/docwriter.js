@@ -34,7 +34,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, resolve } from 'node:path';
-import { existsSync, mkdirSync, readFileSync, watch as fsWatch } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, watch as fsWatch } from 'node:fs';
 
 // ---------------------------------------------------------------------------
 // Argument parsing (no external deps, pure stdlib)
@@ -168,6 +168,53 @@ const docwriterRoot = resolve(rootArg ?? process.env.DOCWRITER_ROOT ?? process.c
 // Make sure the workspace directory exists (e.g. when targeting a new dir).
 mkdirSync(docwriterRoot, { recursive: true });
 
+// ---------------------------------------------------------------------------
+// Single-instance lock (per workspace)
+// ---------------------------------------------------------------------------
+// Two servers on one workspace race on the same SQLite file, CRDT log, and
+// markdown flushes. The lock records the owning pid so an orphan is
+// identifiable; a stale lock (dead pid) is taken over automatically.
+const stateDir = join(docwriterRoot, '.docwriter');
+const lockPath = join(stateDir, 'server.pid');
+
+function readLockPid() {
+	try {
+		const n = parseInt(readFileSync(lockPath, 'utf8').trim(), 10);
+		return Number.isInteger(n) && n > 0 ? n : null;
+	} catch {
+		return null;
+	}
+}
+
+function pidAlive(pid) {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (err) {
+		return err.code === 'EPERM'; // exists, owned by another user
+	}
+}
+
+function releaseLock() {
+	try {
+		if (readLockPid() === process.pid) unlinkSync(lockPath);
+	} catch {
+		/* best-effort */
+	}
+}
+
+const priorPid = readLockPid();
+if (priorPid && priorPid !== process.pid && pidAlive(priorPid)) {
+	console.error(
+		`\n[docwriter] another instance (pid ${priorPid}) is already serving ${docwriterRoot}.` +
+			`\n  Stop it first, or delete ${lockPath} if you are sure it is stale.\n`
+	);
+	process.exit(1);
+}
+mkdirSync(stateDir, { recursive: true });
+writeFileSync(lockPath, String(process.pid));
+process.on('exit', releaseLock);
+
 // Ensure we have a built server.
 if (!existsSync(serverEntry)) {
 	console.error('[docwriter] No build found — running npm run build...');
@@ -178,17 +225,18 @@ if (!existsSync(serverEntry)) {
 // ---------------------------------------------------------------------------
 // Port selection
 // ---------------------------------------------------------------------------
-async function getFreePort(preferred) {
+async function getFreePort(preferred, host) {
+	const bindHost = host || '127.0.0.1';
 	return new Promise((resolve) => {
 		const s = createServer();
-		s.listen(preferred ?? 7723, () => {
+		s.listen(preferred ?? 7723, bindHost, () => {
 			const port = s.address().port;
 			s.close(() => resolve(port));
 		});
 		s.on('error', () => {
 			// Preferred port busy — pick a random free one.
 			const s2 = createServer();
-			s2.listen(0, () => {
+			s2.listen(0, bindHost, () => {
 				const port = s2.address().port;
 				s2.close(() => resolve(port));
 			});
@@ -196,13 +244,57 @@ async function getFreePort(preferred) {
 	});
 }
 
-const port = isNaN(portArg) || !portArg ? await getFreePort() : portArg;
+/** True when `port` can be bound right now on `host` (default loopback).
+ * MUST probe the same host the child will bind: on Windows, 0.0.0.0:PORT and
+ * 127.0.0.1:PORT can coexist, so probing the wildcard said "free" while the
+ * child died with EADDRINUSE on 127.0.0.1. Used to fail fast on an explicit
+ * --port instead of letting the child die after the browser was pointed at it. */
+async function isPortFree(portToCheck, host) {
+	const bindHost = host || '127.0.0.1';
+	return new Promise((resolve) => {
+		const s = createServer();
+		s.once('error', () => resolve(false));
+		s.listen(portToCheck, bindHost, () => s.close(() => resolve(true)));
+	});
+}
+
+let port;
+if (isNaN(portArg) || !portArg) {
+	port = await getFreePort(undefined, hostArg);
+} else if (portArg < 1 || portArg > 65535) {
+	console.error(`[docwriter] invalid --port ${portArg} (expected 1-65535)`);
+	process.exit(1);
+} else if (!(await isPortFree(portArg, hostArg))) {
+	console.error(`\n[docwriter] port ${portArg} is already in use.`);
+	console.error(
+		process.platform === 'win32'
+			? `  Find the process:  netstat -ano | findstr :${portArg}`
+			: `  Find the process:  lsof -i :${portArg}`
+	);
+	console.error('  Stop it, or pass a different --port (omit --port to auto-pick).\n');
+	process.exit(1);
+} else {
+	port = portArg;
+}
 const origin = `http://${hostArg === '0.0.0.0' ? 'localhost' : hostArg}:${port}`;
 
 // The Y.Doc sync WebSocket server needs its own port. Prefer 3001 but fall
 // back to any free port (e.g. when another docwriter / dev server instance
-// already holds it). An explicit DOCWRITER_WS_PORT env var wins.
-const wsPort = parseInt(process.env.DOCWRITER_WS_PORT ?? '', 10) || (await getFreePort(3001));
+// already holds it). An explicit DOCWRITER_WS_PORT env var wins — and is
+// prechecked, since a busy explicit value used to kill the WS server at boot.
+const wsPortEnv = parseInt(process.env.DOCWRITER_WS_PORT ?? '', 10);
+let wsPort;
+if (wsPortEnv) {
+	if (!(await isPortFree(wsPortEnv, hostArg))) {
+		console.error(
+			`\n[docwriter] DOCWRITER_WS_PORT=${wsPortEnv} is already in use — stop the process holding it, or unset DOCWRITER_WS_PORT to auto-pick.\n`
+		);
+		process.exit(1);
+	}
+	wsPort = wsPortEnv;
+} else {
+	wsPort = await getFreePort(3001, hostArg);
+}
 
 const hasApiKey = !!(apiKey || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_OAUTH_TOKEN);
 const authLabel = hasApiKey ? 'api key' : 'claude.ai subscription';
@@ -228,7 +320,13 @@ console.log('');
 // ---------------------------------------------------------------------------
 // Server spawn (wrapped in restart loop if --restart)
 // ---------------------------------------------------------------------------
+const MAX_CONSECUTIVE_CRASHES = 10;
+let consecutiveCrashes = 0;
+let childStartedAt = 0;
+let shuttingDown = false;
+
 function spawnServer() {
+	childStartedAt = Date.now();
 	const child = spawn(process.execPath, [serverEntry], {
 		cwd: pkgRoot,
 		env: {
@@ -254,19 +352,40 @@ function spawnServer() {
 
 	child.on('error', (err) => {
 		console.error('[docwriter] Server error:', err.message);
-		if (!restartFlag) process.exit(1);
+		if (!restartFlag) {
+			releaseLock();
+			process.exit(1);
+		}
 	});
 
 	child.on('exit', (code, signal) => {
-		if (signal === 'SIGINT' || signal === 'SIGTERM') {
+		if (shuttingDown) {
+			// We asked it to stop; the exit status is expected, not a crash.
+			releaseLock();
 			process.exit(0);
 		}
-		if (restartFlag) {
-			console.error(`[docwriter] Server exited (${code ?? signal}) — restarting in 1 s...`);
-			setTimeout(spawnServer, 1000);
-		} else {
+		// A run that survived a minute wasn't a crash loop — reset the count
+		// so a long-lived server that eventually dies still gets restarted.
+		if (Date.now() - childStartedAt > 60_000) consecutiveCrashes = 0;
+		consecutiveCrashes++;
+		if (!restartFlag) {
+			releaseLock();
 			process.exit(code ?? 1);
 		}
+		if (consecutiveCrashes > MAX_CONSECUTIVE_CRASHES) {
+			console.error(
+				`[docwriter] Server crashed ${MAX_CONSECUTIVE_CRASHES} times in a row — giving up. Fix the error above, then restart.`
+			);
+			releaseLock();
+			process.exit(1);
+		}
+		// Exponential backoff (1 s → 30 s cap): a crash-on-boot bug used to
+		// respawn every second forever, spamming the terminal.
+		const delayMs = Math.min(1000 * 2 ** (consecutiveCrashes - 1), 30_000);
+		console.error(
+			`[docwriter] Server exited (${code ?? signal}) — restarting in ${Math.round(delayMs / 1000)} s (attempt ${consecutiveCrashes}/${MAX_CONSECUTIVE_CRASHES})...`
+		);
+		setTimeout(spawnServer, delayMs);
 	});
 
 	return child;
@@ -274,11 +393,30 @@ function spawnServer() {
 
 let server = spawnServer();
 
-// Forward signals to child.
+// Forward signals to child, but don't exit before it does: the child owns the
+// SQLite handle and the websocket listener. Exiting immediately orphaned a
+// mid-write flush.
 for (const sig of ['SIGINT', 'SIGTERM']) {
 	process.on(sig, () => {
-		server.kill(sig);
-		process.exit(0);
+		if (shuttingDown) return;
+		shuttingDown = true;
+		const hardKill = setTimeout(() => {
+			try {
+				server.kill('SIGKILL');
+			} catch {
+				/* already gone */
+			}
+			releaseLock();
+			process.exit(1);
+		}, 5_000);
+		hardKill.unref?.();
+		try {
+			server.kill(sig);
+		} catch {
+			clearTimeout(hardKill);
+			releaseLock();
+			process.exit(0);
+		}
 	});
 }
 

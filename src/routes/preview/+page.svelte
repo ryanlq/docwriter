@@ -29,6 +29,7 @@
 	let closePdfSidebar = $state(false);
 
 	let sseSource: EventSource | null = null;
+	let sseRetryMs = 3_000;
 	let saved: { kind: 'html' | 'pdf' | 'image'; data: unknown } | null = null;
 	let broadcastChannel: BroadcastChannel | null = null;
 	let pendingPdfJump: { page: number; x: number; y: number } | null = null;
@@ -169,14 +170,27 @@
 			connectionState = 'disconnected';
 			return;
 		}
-		sseSource.addEventListener('open', () => (connectionState = 'connected'));
-		sseSource.addEventListener('connected', () => (connectionState = 'connected'));
+		sseSource.addEventListener('open', () => {
+			connectionState = 'connected';
+			sseRetryMs = 3_000;
+		});
+		sseSource.addEventListener('connected', () => {
+			connectionState = 'connected';
+			sseRetryMs = 3_000;
+		});
 		sseSource.addEventListener('preview_ready', (ev) => {
 			try {
 				const data = JSON.parse((ev as MessageEvent).data);
 				if (typeof data?.path !== 'string') return;
 				// Match by absolute path or by exact requested-path string.
-				if (data.path === path || data.path.endsWith('/' + path)) {
+				// Normalize separators (the server reports native `\` paths on
+				// Windows, the `?path=` we hold is `/`-style) and case.
+				const norm = (p: string) =>
+					p.replace(/\\/g, '/').toLowerCase();
+				const ours = norm(path);
+				const theirs = norm(data.path);
+				if (theirs === ours || theirs.endsWith('/' + ours)) {
+					sseRetryMs = 3_000;
 					reload();
 				}
 			} catch {
@@ -187,7 +201,11 @@
 			connectionState = 'disconnected';
 			sseSource?.close();
 			sseSource = null;
-			setTimeout(connectSse, 3000);
+			// Backoff so a server that's down (or a proxy that keeps closing
+			// the stream) doesn't flood the console with one failure per 3 s
+			// forever. Resets on the next successful event.
+			setTimeout(connectSse, sseRetryMs);
+			sseRetryMs = Math.min(sseRetryMs * 2, 60_000);
 		};
 	}
 
@@ -538,10 +556,18 @@
 		{#if !path}
 			<div class="empty">No path provided. Open via the editor's preview button or pass ?path=…</div>
 		{:else if kind === 'pdf' || kind === 'html'}
+			<!-- PDF: our own PDF.js viewer — same-origin is required for theme
+			     injection and the synctex dblclick bridge. HTML/SVG: arbitrary
+			     user-generated markup — scripts may run, but WITHOUT
+			     allow-same-origin it sits in an opaque origin and cannot touch
+			     the app's DOM, storage, or /api endpoints (H4). -->
 			<iframe
 				bind:this={iframeEl}
 				{src}
 				title={path}
+				sandbox={kind === 'pdf'
+					? 'allow-same-origin allow-scripts allow-popups allow-downloads allow-forms allow-modals'
+					: 'allow-scripts allow-popups allow-forms allow-modals'}
 				onload={() => {
 					restoreScroll();
 					injectThemeIntoIframe();
@@ -555,6 +581,8 @@
 				<img src={makeDirectSrc(path, cacheBuster)} alt={path} />
 			</div>
 		{:else if kind === 'text'}
+			<!-- text/plain + nosniff cannot execute; no sandbox needed and
+			     keeping same-origin preserves scroll restore. -->
 			<iframe
 				bind:this={iframeEl}
 				src={makeDirectSrc(path, cacheBuster)}

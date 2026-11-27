@@ -38,7 +38,7 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { WORKSPACE_ROOT } from '$lib/server/document-files';
 
 interface SynctexBackwardHit {
@@ -70,7 +70,11 @@ function workspaceContains(absPath: string): boolean {
 			return WORKSPACE_ROOT;
 		}
 	})();
-	return real === rootReal || real.startsWith(rootReal + '/');
+	if (real === rootReal) return true;
+	// Same Windows trap as /api/preview: `\` separators never match a `'/'`
+	// prefix, so every lookup was rejected as "outside workspace".
+	const rel = relative(rootReal, real);
+	return !isAbsolute(rel) && !rel.startsWith('..') && !rel.split(sep).includes('..');
 }
 
 function runSynctexBackward(pdf: string, page: number, x: number, y: number): Promise<string> {

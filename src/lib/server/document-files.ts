@@ -43,14 +43,23 @@ export function getEffectiveScratchDir(): string {
 
 /** A tab id is a workspace-relative path (e.g. "drafts/chapter-1.md" or
  * "script.py"). Must be safe: no leading slash, no `..` segments, no null
- * bytes, no empty segments. */
+ * bytes, no empty segments, no drive/UNC prefixes.
+ *
+ * Splitting on BOTH separators is load-bearing: on win32 `join(ROOT, id)`
+ * treats `\` as a separator, so an id like `..\..\..\secrets.md` escaped the
+ * workspace even though splitting on '/' alone found no `..` segment (that
+ * was a live arbitrary-read: `/api/document?tab=..\..\..\README.md`).
+ * Accepting `\` as a separator on POSIX too is harmless — it only rejects
+ * ids that could never round-trip safely anyway. */
 export function isValidTabId(id: string): boolean {
 	if (!id || id.length > 512) return false;
-	if (id.startsWith('/') || id.startsWith('\\')) return false;
 	if (id.includes('\0')) return false;
-	const segments = id.split('/');
+	if (id.startsWith('/') || id.startsWith('\\')) return false;
+	if (/^[A-Za-z]:/.test(id)) return false; // "C:x" or "C:/x" (drive-relative/absolute)
+	const segments = id.split(/[\\/]/);
 	for (const seg of segments) {
 		if (seg === '..' || seg === '.' || seg === '') return false;
+		if (process.platform === 'win32' && seg.includes(':')) return false; // NTFS ADS
 	}
 	return true;
 }
@@ -174,7 +183,16 @@ export function stampWorkspaceDir() {
 	}
 }
 
+/** Normalize path separators + (on Windows) case, so `\` and `/` forms of
+ * the same path compare equal. Agent tools quote paths in either style. */
+export function samePathShape(p: string): string {
+	const s = p.replace(/\\/g, '/');
+	return process.platform === 'win32' ? s.toLowerCase() : s;
+}
+
 /** True iff `path` is the scratch dir itself or somewhere inside it. */
 export function isAgentScratchPath(path: string): boolean {
-	return path === AGENT_SCRATCH_DIR || path.startsWith(AGENT_SCRATCH_DIR + '/');
+	const p = samePathShape(path);
+	const scratch = samePathShape(AGENT_SCRATCH_DIR);
+	return p === scratch || p.startsWith(scratch + '/');
 }

@@ -36,8 +36,10 @@ export const HOOK_TEMPLATES: readonly HookTemplate[] = [
 		description:
 			'Build the project root (main.tex) when the agent finishes a turn. Runs pdflatex, then bibtex, then pdflatex twice more so cross-references and citations resolve correctly. Each pass passes -synctex=1 so the preview window\'s "double-click PDF to jump to source" feature works. Edit `main` / `main.pdf` below if your entry file is named differently.',
 		event: 'Stop',
+		// `bibtex || true` was POSIX-only: cmd.exe has no `true`, so the chain
+		// stopped on the first run without a .bib. `echo` exists in both shells.
 		command:
-			'pdflatex -interaction=nonstopmode -halt-on-error -synctex=1 main.tex && (bibtex main || true) && pdflatex -interaction=nonstopmode -halt-on-error -synctex=1 main.tex && pdflatex -interaction=nonstopmode -halt-on-error -synctex=1 main.tex',
+			'pdflatex -interaction=nonstopmode -halt-on-error -synctex=1 main.tex && (bibtex main || echo bibtex-skipped) && pdflatex -interaction=nonstopmode -halt-on-error -synctex=1 main.tex && pdflatex -interaction=nonstopmode -halt-on-error -synctex=1 main.tex',
 		output: 'main.pdf'
 	},
 	{
@@ -55,8 +57,10 @@ export const HOOK_TEMPLATES: readonly HookTemplate[] = [
 		description:
 			'Auto-commit and push, but leave the LLM trail behind: skip .claude/ (agent transcripts), .docwriter/ (CRDT log + session state), and CLAUDE.md (project memory). Use this when the repo is shared and you don\'t want agent context leaking into the remote.',
 		event: 'Stop',
+		// Double quotes: cmd.exe does not strip single quotes, so the
+		// pathspecs would reach git with literal `'` and match nothing.
 		command:
-			"git add -A -- ':(exclude).claude' ':(exclude).docwriter' ':(exclude)CLAUDE.md' && (git diff --cached --quiet || (git commit -m \"docwriter: auto-commit\" && git push))"
+			'git add -A -- ":(exclude).claude" ":(exclude).docwriter" ":(exclude)CLAUDE.md" && (git diff --cached --quiet || (git commit -m "docwriter: auto-commit" && git push))'
 	},
 	{
 		id: 'pandoc-html',

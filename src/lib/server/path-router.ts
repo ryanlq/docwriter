@@ -24,13 +24,22 @@
 import { isAgentScratchPath } from './document-files';
 import { getTabsState } from './runtime-state';
 
+/** Separator/case-normalized form so `\`-style paths from agent tools match
+ * the `/`-style tab ids and scratch-dir comparisons. */
+function norm(p: string): string {
+	const s = p.replace(/\\/g, '/');
+	return process.platform === 'win32' ? s.toLowerCase() : s;
+}
+
 /** True iff `path` is the scratch dir itself or anywhere inside it. Accepts
  * both absolute paths and relative fragments that include the scratch
  * segment (the agent sometimes quotes the relative form in tool inputs). */
 export function isScratchPath(path: string): boolean {
 	if (isAgentScratchPath(path)) return true;
-	// Fallback: relative forms like ".docwriter/agent/scratch/foo.md".
-	return path.includes('.docwriter/agent/scratch/') || path.endsWith('.docwriter/agent/scratch');
+	// Fallback: relative forms like ".docwriter/agent/scratch/foo.md", in
+	// either separator style (a Windows agent emits `\`).
+	const p = norm(path);
+	return p.includes('.docwriter/agent/scratch/') || p.endsWith('.docwriter/agent/scratch');
 }
 
 /** Returns the tabId if `path` identifies an open tab's workspace file,
@@ -44,12 +53,14 @@ export function isScratchPath(path: string): boolean {
  * first if they care about scratch-vs-tab routing. */
 export function resolveTabFromPath(path: string): string | null {
 	const open = getTabsState().order;
+	const p = norm(path);
 	// Longest-first so nested ids (e.g. `drafts/one.md` vs. `one.md`) match
 	// the most specific open tab.
 	const candidates = [...open].sort((a, b) => b.length - a.length);
 	for (const id of candidates) {
-		if (path === id) return id;
-		if (path.endsWith('/' + id)) return id;
+		const nid = norm(id);
+		if (p === nid) return id;
+		if (p.endsWith('/' + nid)) return id;
 	}
 	return null;
 }

@@ -62,9 +62,15 @@ function currentServerInstanceId(): string {
 	);
 }
 
-export function createWsServer(port: number): Server {
+export function createWsServer(port: number, address = '127.0.0.1'): Server {
 	const server = new Server({
 		port,
+		// Hocuspocus defaults to 0.0.0.0. With HTTP defaulting to loopback
+		// (7723), a WS listener on every interface was strictly more exposed
+		// than the app itself: anyone on the LAN could open the Y.Doc sync
+		// socket for any document. Bind the same interface as HTTP; `--host`
+		// (HOST env) widens both together.
+		address,
 		quiet: true,
 		async onAuthenticate({ token }) {
 			// Require a matching instance id on every connect. The client

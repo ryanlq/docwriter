@@ -2597,11 +2597,13 @@
 
 	/**
 	 * Subscribe to /api/live (the CLI file-watcher event bus). Reconnects
-	 * automatically every 5 s if the connection drops. Each `reload` event
-	 * re-fetches the active tab from disk so externally-edited files appear
-	 * immediately without a manual browser refresh.
+	 * with exponential backoff (5 s → 60 s cap) if the connection drops, so
+	 * a stopped/stale server doesn't produce a console error every 5 s
+	 * forever. Each `reload` event re-fetches the active tab from disk so
+	 * externally-edited files appear immediately without a manual refresh.
 	 */
 	async function connectLive() {
+		let retryMs = 5_000;
 		const connect = () => {
 			let es: EventSource;
 			try {
@@ -2610,6 +2612,7 @@
 				return;
 			}
 			es.addEventListener('reload', async () => {
+				retryMs = 5_000;
 				void fileTreeRef?.refresh();
 				const tabId = getCurrentActiveTab();
 				if (!tabId) return;
@@ -2625,8 +2628,8 @@
 			});
 			es.onerror = () => {
 				es.close();
-				// Reconnect after 5 s.
-				setTimeout(connect, 5_000);
+				setTimeout(connect, retryMs);
+				retryMs = Math.min(retryMs * 2, 60_000);
 			};
 		};
 		connect();

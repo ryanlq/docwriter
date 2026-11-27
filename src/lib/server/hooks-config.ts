@@ -86,6 +86,20 @@ export function writeHooks(cfg: HooksConfig) {
 	dbReplaceHooks(cfg.hooks);
 }
 
+/** Quote a value for safe interpolation into a shell command line.
+ *  - POSIX: single-quote; an embedded `'` is closed, escaped, and reopened
+ *    (`'it'\''s'`) — the standard safe form.
+ *  - Windows cmd.exe: double-quote (a real Windows path cannot contain
+ *    `"`), with `%` doubled so the shell doesn't expand `%VAR%` inside the
+ *    quoted path. Callers reject `"` outright before substituting. */
+function shellQuoteArg(s: string): string {
+	if (!s) return s;
+	if (process.platform === 'win32') {
+		return '"' + s.replaceAll('%', '%%') + '"';
+	}
+	return "'" + s.replaceAll("'", "'\\''") + "'";
+}
+
 /** Substitute template placeholders in a hook command or output path.
  * Supported placeholders:
  *   {{file}} — the active file's path (as the agent / tool reported it)
@@ -97,17 +111,25 @@ export function writeHooks(cfg: HooksConfig) {
  * `{{stem}}` strips just the LAST extension; multi-dot names like
  * `main.draft.tex` become `main.draft`. Files with no extension stay
  * as-is.
+ *
+ * Pass `{ shellQuote: true }` when the result is run through a shell
+ * (`runHookCommand`) so file-derived values cannot inject extra commands
+ * (`{{file}}` is agent/user-controlled: a file named `x; rm -rf ~` became
+ * two commands). Omit it for output paths, which are used as plain
+ * filesystem paths, not shell input.
  */
 export function resolveCommand(
 	command: string,
-	vars: { tool?: string; file?: string }
+	vars: { tool?: string; file?: string },
+	opts: { shellQuote?: boolean } = {}
 ): string {
 	const file = vars.file ?? '';
 	const dot = file.lastIndexOf('.');
 	const slash = Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'));
 	const stem = dot > slash ? file.slice(0, dot) : file;
+	const q = opts.shellQuote ? shellQuoteArg : (s: string) => s;
 	return command
 		.replaceAll('{{tool}}', vars.tool ?? '')
-		.replaceAll('{{file}}', file)
-		.replaceAll('{{stem}}', stem);
+		.replaceAll('{{file}}', q(file))
+		.replaceAll('{{stem}}', q(stem));
 }

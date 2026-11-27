@@ -7,6 +7,7 @@ import type { ProviderId, ProviderEvent } from '$lib/server/providers/types';
 import { buildToolDefinitions, TOOL_NAMES } from '$lib/server/providers/tool-handlers';
 import {
 	AGENT_SCRATCH_DIR,
+	isAgentScratchPath,
 	isValidTabId,
 	isBinaryTabPath,
 	tabFile
@@ -1028,7 +1029,12 @@ export const POST: RequestHandler = async ({ request }) => {
 							}
 							if (toolName === 'Edit' || toolName === 'Write') {
 								const target = typeof toolInput?.file_path === 'string' ? toolInput.file_path : '';
-								const underScratch = target === AGENT_SCRATCH_DIR || target.startsWith(AGENT_SCRATCH_DIR + '/') || target.includes('.docwriter/agent/scratch/');
+								// isAgentScratchPath normalizes `\` separators and Windows
+								// case — the raw prefix check missed every native-style
+								// path, denying the agent its own scratch dir.
+								const underScratch =
+									isAgentScratchPath(target) ||
+									target.replace(/\\/g, '/').toLowerCase().includes('.docwriter/agent/scratch/');
 								if (!underScratch) {
 									return { behavior: 'deny' as const, message: 'Built-in Edit / Write are restricted to your scratch directory. Use `edit_doc` or `write_doc` instead.' };
 								}

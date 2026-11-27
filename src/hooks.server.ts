@@ -52,13 +52,37 @@ installBundledSkills();
 // alongside Vite's HTTP server. Module-scope singleton guard keeps Vite
 // HMR (which re-executes this file on save) from double-binding.
 const WS_PORT = parseInt(process.env.DOCWRITER_WS_PORT ?? '', 10) || 3001;
+// Same interface as the HTTP server: loopback unless `--host` set HOST.
+// (Hocuspocus would otherwise bind 0.0.0.0 and expose Y.Doc sync to the LAN.)
+const WS_ADDRESS = process.env.HOST || '127.0.0.1';
 let wsServer: ReturnType<typeof createWsServer> | null = (globalThis as unknown as { __docwriterWsServer?: ReturnType<typeof createWsServer> }).__docwriterWsServer ?? null;
 if (!wsServer) {
 	try {
-		wsServer = createWsServer(WS_PORT);
-		wsServer.listen();
+		wsServer = createWsServer(WS_PORT, WS_ADDRESS);
+		// `listen()` is async and reports failures (EADDRINUSE, EACCES) via the
+		// http server's 'error' event, NOT the promise — an uncaught event
+		// crashed the whole app at boot when the WS port was taken. Degrade to
+		// "no live sync" with a clear, actionable message instead.
+		wsServer.httpServer.on('error', (err: NodeJS.ErrnoException) => {
+			if (err.code === 'EADDRINUSE') {
+				console.error(
+					`[docwriter] Y.Doc sync port ${WS_PORT} is already in use — real-time editing is disabled. ` +
+						`Stop the other docwriter/dev-server instance, or set DOCWRITER_WS_PORT to a free port.`
+				);
+			} else {
+				console.error(`[docwriter] Y.Doc WebSocket server failed: ${err.message}`);
+			}
+		});
+		// Start the underlying HTTP server OURSELVES with `host`: Hocuspocus v3
+		// passes its `address` option through to net.listen(), which only knows
+		// `host` — the value is silently ignored and the socket binds 0.0.0.0.
+		// (Verified: config.address honored, `get address()` still reports `::`.)
+		// The WS upgrade handler is already attached to this server, so skipping
+		// hocuspocus.listen() loses nothing we use (no onListen extensions).
+		wsServer.httpServer.listen({ port: WS_PORT, host: WS_ADDRESS }, () => {
+			console.log(`[docwriter] Y.Doc sync listening on ws://${WS_ADDRESS}:${WS_PORT}`);
+		});
 		(globalThis as unknown as { __docwriterWsServer?: ReturnType<typeof createWsServer> }).__docwriterWsServer = wsServer;
-		console.log(`[docwriter] Y.Doc sync listening on ws://localhost:${WS_PORT}`);
 	} catch (err) {
 		console.error('[docwriter] failed to start Y.Doc WebSocket server:', err);
 	}
@@ -88,5 +112,29 @@ if (process.env.DOCWRITER_NEW_SESSION === '1') {
 	}
 }
 
-// Pass-through handle (no per-request modifications needed here).
-export const handle: Handle = async ({ event, resolve }) => resolve(event);
+// Reject cross-origin mutations. Docwriter's API has no cookie auth (the WS
+// uses a process-local instance token), but any random page in the user's
+// browser could otherwise POST to 127.0.0.1:7723 — run hooks, edit docs via
+// the bridge endpoints, dismiss state. Browsers attach Origin to cross-site
+// (and same-origin) POSTs; CLI/curl requests carry none and pass.
+// GET/HEAD stay unrestricted (all reads; the SSE bus is a GET).
+export const handle: Handle = async ({ event, resolve }) => {
+	const method = event.request.method;
+	if (method !== 'GET' && method !== 'HEAD') {
+		const origin = event.request.headers.get('origin');
+		if (origin) {
+			const host = event.request.headers.get('host') ?? '';
+			let sameHost = false;
+			try {
+				const parsed = new URL(origin);
+				sameHost = parsed.host === host;
+			} catch {
+				sameHost = false;
+			}
+			if (!sameHost) {
+				return new Response('cross-origin request rejected', { status: 403 });
+			}
+		}
+	}
+	return resolve(event);
+};

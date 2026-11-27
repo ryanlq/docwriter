@@ -52,7 +52,39 @@ export function runHookCommand(
 	emit: HookRunEmitter
 ): Promise<void> {
 	return new Promise((resolve) => {
-		const command = resolveCommand(hook.command, { tool: toolName, file: filePath });
+		// The file placeholder is substituted into a shell command. Quote it
+		// (H3) and reject values that quoting cannot neutralize: on Windows a
+		// `"` would close the quoted region, and NUL/CR/LF would split the
+		// command line before the shell ever sees the quotes.
+		if (filePath && /[\0\r\n]/.test(filePath)) {
+			emit({
+				hookId: hook.id,
+				event: hook.event,
+				command: hook.command,
+				status: 'failed',
+				stderr: 'refusing to run: file path contains a control character',
+				durationMs: 0
+			});
+			resolve();
+			return;
+		}
+		if (process.platform === 'win32' && filePath?.includes('"')) {
+			emit({
+				hookId: hook.id,
+				event: hook.event,
+				command: hook.command,
+				status: 'failed',
+				stderr: 'refusing to run: file path contains `"`',
+				durationMs: 0
+			});
+			resolve();
+			return;
+		}
+		const command = resolveCommand(
+			hook.command,
+			{ tool: toolName, file: filePath },
+			{ shellQuote: true }
+		);
 		const startedAt = Date.now();
 		emit({ hookId: hook.id, event: hook.event, command, status: 'running' });
 
