@@ -1,0 +1,58 @@
+---
+title: "Send and steer requests"
+---
+
+Use the agent pill to have the agent inspect recent changes and propose comments or edits where needed. Use Chat when you already know what you want, such as shortening an opening or checking claims across several files.
+
+You can also send another instruction while the agent works. DocWriter adds the message to the queue, and the agent starts it after the current request finishes.
+
+## Wake the agent
+
+Click the idle agent pill to ask the agent to inspect the active text tab. The pill is unavailable when the active tab is a PDF or when no text tab is open.
+
+After you stop typing for three seconds, the agent can wake automatically. The pill shows the countdown. Press **Command or Control and Enter** in the editor to skip the remaining wait.
+
+Automatic wake does not run while the agent is paused or when the text has not changed.
+
+<Frame>
+  ![The sleeping agent pill used to wake the agent](/images/agent-wakeup-button.png)
+</Frame>
+
+## Send a specific request
+
+Click **Chat** in the floating agent dock. Write the request, then press **Command or Control and Enter**. Enter alone adds a new line.
+
+You can send a request with no open tab, attach an image, or ask the agent to work across several files. For example, you can ask it to compare the introduction with a source image or make terminology consistent across open chapters. Messages sent during a run join the queue.
+
+<Frame caption="Pause and resume the agent, then prepare a request in Plan first mode.">
+  <video
+    autoPlay
+    muted
+    loop
+    playsInline
+    poster="/images/chat-popover.png"
+    className="w-full rounded-xl"
+  >
+    <source src="/images/agent-controls.mp4" type="video/mp4" />
+    <source src="/images/agent-controls.webm" type="video/webm" />
+    Your browser does not support embedded video.
+  </video>
+</Frame>
+
+<Frame>
+  ![The Chat panel with a draft request](/images/chat-popover.png)
+</Frame>
+
+## Add work while the agent is running
+
+Send another Chat message during a run when you want to add a follow up task without stopping the current one. A number on the agent pill and Chat control shows how many messages are waiting.
+
+While the agent responds, you can see the active request above the activity log in the expanded dock. After the current request ends, the agent takes the next queued message and begins a new request.
+
+## Questions from the agent
+
+You may see a question card when the agent needs a choice before continuing, such as which audience a section should address. A single choice submits immediately. A multi-question card shows how many answers remain. Click the **X** to decline without answering — the agent continues with the message that you do not want to respond. Unanswered questions expire after 15 minutes so the run can continue.
+
+Authentication failures show a sticky **Agent auth failed** toast with sign in guidance. Other run failures show **Agent run failed** and remain in the activity log.
+
+Read [Control agent behavior](/agent/agent-behavior) to change autonomy, pause the agent, cancel a run, or hide proposals.

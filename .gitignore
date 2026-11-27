@@ -1,0 +1,63 @@
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+/.svelte-kit
+/build
+/static/pdfjs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# DocWriter user data
+.docwriter/
+document
+document.txt
+document.md
+notes/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Playwright
+.playwright-mcp/
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Junk dirs from accidental --root=" " testing
+/\ /
+
+# Agent worktrees and locks
+.agents/
+/.codex/
+.claude/skills/*/
+.claude/worktrees/
+.claude/scheduled_tasks.lock
+
+# Local architecture and session notes
+/ARCHITECTURE.md
+/architecture.html
+/session-viewer.html
+
+# bug-hunting scratch scripts
+scratch-*.ts
+scratch-*.mjs
+dw-*.mjs
+
+# Programming-by-correction artifact
+artifact_data/

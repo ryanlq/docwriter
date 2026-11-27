@@ -1,0 +1,161 @@
+{
+	"$schema": "https://mintlify.com/docs.json",
+	"theme": "palm",
+	"name": "DocWriter",
+	"description": "A shared writing workspace for writers and AI agents.",
+	"favicon": "/favicon.svg",
+	"logo": {
+		"light": "/logo/light.svg",
+		"dark": "/logo/dark.svg"
+	},
+	"colors": {
+		"primary": "#7c3aed",
+		"light": "#a78bfa",
+		"dark": "#5b21b6"
+	},
+	"fonts": {
+		"heading": {
+			"family": "Lora"
+		},
+		"body": {
+			"family": "Inter"
+		}
+	},
+	"navigation": {
+		"groups": [
+			{
+				"group": "Start",
+				"pages": [
+					"introduction",
+					"install",
+					"connect-provider",
+					"quickstart",
+					"tour/interface"
+				]
+			},
+			{
+				"group": "Write",
+				"pages": [
+					"write/files-and-tabs",
+					"write/editor",
+					"write/images-and-diagrams",
+					"write/find-and-appearance",
+					"write/pdfs-and-other-files"
+				]
+			},
+			{
+				"group": "Use the agent",
+				"pages": [
+					"agent/ask-and-steer",
+					"agent/agent-behavior",
+					"agent/selected-text-and-directives",
+					"agent/plans-and-long-tasks",
+					"agent/review-edits",
+					"agent/comments-and-critique",
+					"agent/activity-and-transcript",
+					"agent/sessions"
+				]
+			},
+			{
+				"group": "Customize",
+				"pages": [
+					"agent/customize",
+					"customize/rules",
+					"customize/style",
+					"customize/skills",
+					"customize/hooks",
+					"customize/generated-previews"
+				]
+			},
+			{
+				"group": "Examples",
+				"pages": [
+					"guides/blog-with-research",
+					"guides/overleaf",
+					"automation/example-projects"
+				]
+			},
+			{
+				"group": "Help",
+				"pages": [
+					"help/recovery",
+					"help/provider-errors",
+					"help/external-edits",
+					"help/privacy-and-safety"
+				]
+			},
+			{
+				"group": "Reference",
+				"pages": [
+					"reference/how-it-works",
+					"help/storage-and-backups",
+					"help/shortcuts",
+					"help/command-line"
+				]
+			},
+			{
+				"group": "Contribute",
+				"pages": [
+					"contribute/setup",
+					"contribute/architecture",
+					"contribute/providers-and-tools",
+					"contribute/testing-and-docs"
+				]
+			},
+			{
+				"group": "Release notes",
+				"pages": [
+					"changelog/2026-07-22",
+					"changelog/2026-05-22",
+					"changelog/2026-05-15"
+				]
+			}
+		]
+	},
+	"redirects": [
+		{ "source": "/customize/references", "destination": "/customize/style" },
+		{ "source": "/tour/editor", "destination": "/write/editor" },
+		{ "source": "/tour/tabs", "destination": "/write/files-and-tabs" },
+		{ "source": "/agent/steering-the-agent", "destination": "/agent/ask-and-steer" },
+		{ "source": "/agent/feedback-popup", "destination": "/agent/selected-text-and-directives" },
+		{ "source": "/agent/inline-directives", "destination": "/agent/selected-text-and-directives#leave-an-inline-directive" },
+		{ "source": "/agent/reviewing-edits", "destination": "/agent/review-edits" },
+		{ "source": "/agent/delegating-tasks", "destination": "/agent/plans-and-long-tasks" },
+		{ "source": "/agent/comments", "destination": "/agent/comments-and-critique" },
+		{ "source": "/agent/observability", "destination": "/agent/activity-and-transcript" },
+		{ "source": "/agent/sessions-and-history", "destination": "/agent/sessions" },
+		{ "source": "/automation/hooks", "destination": "/customize/hooks" },
+		{ "source": "/automation/events", "destination": "/customize/hooks#choose-an-event" },
+		{ "source": "/automation/preview", "destination": "/customize/generated-previews" },
+		{ "source": "/automation/latex-and-synctex", "destination": "/guides/overleaf#open-the-preview" },
+		{ "source": "/contribute/editor-and-persistence", "destination": "/contribute/architecture#editor-representation" },
+		{ "source": "/guides/pandoc-html", "destination": "/automation/example-projects#pandoc" },
+		{ "source": "/guides/mermaid", "destination": "/automation/example-projects#mermaid" },
+		{ "source": "/guides/git-workflow", "destination": "/automation/example-projects#git" },
+		{ "source": "/reference/cli", "destination": "/help/command-line" },
+		{ "source": "/reference/shortcuts", "destination": "/help/shortcuts" },
+		{ "source": "/reference/architecture", "destination": "/contribute/architecture" }
+	],
+	"footer": {
+		"socials": {
+			"github": "https://github.com/docwriter-org/docwriter",
+			"website": "https://docwriter.org"
+		},
+		"links": [
+			{
+				"header": "Project",
+				"items": [
+					{ "label": "GitHub", "href": "https://github.com/docwriter-org/docwriter" },
+					{ "label": "Website", "href": "https://docwriter.org" }
+				]
+			},
+			{
+				"header": "Institutions",
+				"items": [
+					{ "label": "CMU CSD", "href": "https://cs.cmu.edu" },
+					{ "label": "UC Berkeley EECS", "href": "https://eecs.berkeley.edu" }
+				]
+			}
+		]
+	}
+}
