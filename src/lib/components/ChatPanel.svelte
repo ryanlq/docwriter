@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Send, X, Image } from 'lucide-svelte';
+	import { Info, Send, X, Image } from 'lucide-svelte';
 	import { isModEnter, modEnterToSend } from '$lib/keyboard';
+	import { sessionCost, type SessionCost } from '$lib/stores';
 	import {
 		ALLOWED_IMAGE_TYPES,
 		type AllowedImageMediaType,
@@ -36,6 +37,16 @@
 	}: Props = $props();
 	let textareaEl: HTMLTextAreaElement | null = $state(null);
 	let isDragOver = $state(false);
+
+	let cost = $state<SessionCost>({
+		totalCostUsd: 0,
+		inputTokens: 0,
+		outputTokens: 0,
+		cacheCreationTokens: 0,
+		cacheReadTokens: 0,
+		rounds: 0
+	});
+	sessionCost.subscribe((v) => (cost = v));
 
 	function send() {
 		const trimmed = message.trim();
@@ -165,6 +176,19 @@
 		<div class="drop-hint">
 			<Image size={16} />
 			<span>Drop images here</span>
+		</div>
+	{/if}
+
+	{#if !rendering}
+		<div class="run-note">
+			<Info size={11} />
+			<span>
+				{#if cost.rounds > 0}
+					Sending runs a model turn billed to your provider. Session so far: ${cost.totalCostUsd.toFixed(3)} · {cost.rounds} round{cost.rounds === 1 ? '' : 's'}.
+				{:else}
+					Sending runs a model turn billed to your provider — usually a few cents.
+				{/if}
+			</span>
 		</div>
 	{/if}
 
@@ -327,6 +351,18 @@
 		border: 1.5px dashed var(--accent);
 		border-radius: 5px;
 		opacity: 0.8;
+	}
+	.run-note {
+		display: flex;
+		align-items: flex-start;
+		gap: 5px;
+		font-size: 11px;
+		line-height: 1.4;
+		color: var(--text-faint);
+	}
+	.run-note :global(svg) {
+		flex: none;
+		margin-top: 1px;
 	}
 	.panel-footer {
 		display: flex;

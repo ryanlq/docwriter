@@ -5,6 +5,9 @@
 		path: string;
 		watched: boolean;
 		internal: boolean;
+		/** Binary format the editor can't handle (images, archives, media).
+		 * PDFs are excluded — they get their own viewer. */
+		binary?: boolean;
 	}
 </script>
 
@@ -21,9 +24,11 @@
 		FilePlus2,
 		FolderPlus,
 		Eye,
-		EyeOff
+		EyeOff,
+		MoreHorizontal
 	} from 'lucide-svelte';
 	import { showAlert, showConfirm } from '$lib/dialogs';
+	import { isBinaryPath } from '$lib/shared/file-kinds';
 
 	interface Props {
 		/** Fires when the user clicks a file (not a folder). */
@@ -64,6 +69,9 @@
 	let createDraft = $state<{ parentPath: string; kind: 'file' | 'folder'; value: string } | null>(
 		null
 	);
+	/** Re-entrancy guard: showing the "name taken" dialog blurs the draft
+	 * input, which used to fire commitCreate again and stack a second alert. */
+	let createBusy = $state(false);
 	let treeEl: HTMLDivElement | null = $state(null);
 	let createInput: HTMLInputElement | null = $state(null);
 	let treeError = $state('');
@@ -92,7 +100,8 @@
 	function entryMetaFor(path: string) {
 		return {
 			watched: path === 'notes' || path.startsWith('notes/'),
-			internal: path === '.docwriter' || path.startsWith('.docwriter/')
+			internal: path === '.docwriter' || path.startsWith('.docwriter/'),
+			binary: isBinaryPath(path)
 		};
 	}
 
@@ -267,7 +276,12 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ from: entry.path, to: toPath })
 			});
-			if (!res.ok) throw new Error(await res.text());
+			if (!res.ok) {
+				await showAlert(await apiErrorMessage(res, 'rename'), {
+					title: res.status === 409 ? 'That name is taken' : 'Rename failed'
+				});
+				return;
+			}
 			await refreshFolder(parent);
 			onRenamed?.(entry.path, toPath);
 		} catch (e) {
@@ -300,6 +314,30 @@
 	async function doNewChild(entry: FileEntry, kind: 'file' | 'folder') {
 		closeMenu();
 		beginCreate(kind, entry.path);
+	}
+
+	function copyPath(entry: FileEntry) {
+		closeMenu();
+		void navigator.clipboard?.writeText(entry.path).catch(() => {
+			void showAlert(`Could not copy automatically. The path is:\n\n${entry.path}`, {
+				title: 'Copy path'
+			});
+		});
+	}
+
+	function openEntry(entry: FileEntry) {
+		if (entry.kind === 'folder') {
+			void toggleFolder(entry);
+			return;
+		}
+		if (entry.binary) {
+			void showAlert(
+				`“${entry.name}” is a binary file (image, archive, media, or office document). DocWriter edits plain text, so it can't be opened here.\n\nIf you need its content, convert it to Markdown or plain text first and open that copy.`,
+				{ title: 'Not an editable document' }
+			);
+			return;
+		}
+		onOpenFile?.(entry);
 	}
 
 	function parentPathForSelection() {
@@ -435,7 +473,12 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ from, to })
 			});
-			if (!res.ok) throw new Error(await res.text());
+			if (!res.ok) {
+				await showAlert(await apiErrorMessage(res, 'move'), {
+					title: res.status === 409 ? 'That name is taken' : 'Move failed'
+				});
+				return;
+			}
 			await refreshFolder(parentOf(from));
 			if (toFolder !== parentOf(from)) await refreshFolder(toFolder);
 			if (selectedPath === from) selectedPath = to;
@@ -464,22 +507,75 @@
 		createDraft = null;
 	}
 
+	/** File-menu entry points: start the inline draft at the workspace root
+	 * (or inside the selected folder) without reaching for the tree header. */
+	export function newFile(parentPath: string | null = null) {
+		beginCreate('file', parentPath);
+	}
+	export function newFolder(parentPath: string | null = null) {
+		beginCreate('folder', parentPath);
+	}
+
+	/** Turn a filesystem response into something a writer can act on. The
+	 * server's 409 body is JSON (`{"message":"Already exists: drafts/a.md"}`),
+	 * which used to be shown verbatim inside the alert. */
+	async function apiErrorMessage(res: Response, action: 'create' | 'rename' | 'move'): Promise<string> {
+		let message = '';
+		try {
+			const data = await res.clone().json();
+			if (typeof data?.message === 'string') message = data.message;
+		} catch {
+			// Non-JSON body — fall through to raw text below.
+		}
+		if (!message) {
+			message = await res.text().catch(() => '');
+		}
+		const existsMatch = message.match(/^(?:Already exists|Target exists):\s*(.+)$/i);
+		if (res.status === 409 && existsMatch) {
+			const target = existsMatch[1].trim();
+			return action === 'create'
+				? `“${target.split('/').pop() || target}” already exists here. Pick a different name — existing files are never overwritten.`
+				: `“${target}” already exists. Pick a different name or delete the other entry first.`;
+		}
+		if (message) return message;
+		return `${action === 'create' ? 'Create' : action === 'rename' ? 'Rename' : 'Move'} failed (${res.status}).`;
+	}
+
+	/** New files default to Markdown. `notes/chapter-1` should not silently
+	 * create an extensionless blob that other tools can't open. Dotfiles and
+	 * names that already carry an extension are left alone. */
+	function withDefaultExtension(name: string): string {
+		const base = name.split('/').pop() ?? name;
+		if (!base || base.startsWith('.')) return name;
+		if (base.includes('.')) return name;
+		return `${name}.md`;
+	}
+
 	async function commitCreate() {
-		if (!createDraft) return;
+		if (!createDraft || createBusy) return;
 		const { parentPath, kind } = createDraft;
-		const name = createDraft.value.trim();
-		if (!name) {
+		const rawName = createDraft.value.trim();
+		if (!rawName) {
 			cancelCreate();
 			return;
 		}
-		const newPath = parentPath ? `${parentPath}/${name}` : name;
+		createBusy = true;
 		try {
+			const name = kind === 'file' ? withDefaultExtension(rawName) : rawName;
+			const newPath = parentPath ? `${parentPath}/${name}` : name;
 			const res = await fetch('/api/files', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ path: newPath, kind })
 			});
-			if (!res.ok) throw new Error(await res.text());
+			if (!res.ok) {
+				// Keep the draft (and the user's typing) so they can fix the
+				// name instead of starting over.
+				await showAlert(await apiErrorMessage(res, 'create'), {
+					title: res.status === 409 ? 'That name is taken' : 'Create failed'
+				});
+				return;
+			}
 			createDraft = null;
 			if (parentPath) {
 				// Force the folder to be expanded and reload its children.
@@ -501,6 +597,8 @@
 			}
 		} catch (e) {
 			await showAlert(e instanceof Error ? e.message : String(e), { title: 'Create failed' });
+		} finally {
+			createBusy = false;
 		}
 	}
 </script>
@@ -591,6 +689,9 @@
 		<button class="file-tree-menu-item" onclick={() => doRename(menu!.entry)}>
 			Rename…
 		</button>
+		<button class="file-tree-menu-item" onclick={() => copyPath(menu!.entry)}>
+			Copy path
+		</button>
 		<button class="file-tree-menu-item danger" onclick={() => doDelete(menu!.entry)}>
 			Delete
 		</button>
@@ -617,8 +718,7 @@
 			style:padding-left="{4 + depth * 14}px"
 			onclick={() => {
 				selectedPath = entry.path;
-				if (entry.kind === 'folder') void toggleFolder(entry);
-				else onOpenFile?.(entry);
+				openEntry(entry);
 			}}
 			oncontextmenu={(e) => openMenu(e, entry)}
 			ondragstart={(e) => onDragStart(e, entry)}
@@ -635,6 +735,19 @@
 			{/if}
 			<Icon size={13} />
 			<span class="tree-name">{entry.name}</span>
+			<button
+				class="row-more"
+				aria-label="More actions for {entry.name}"
+				title="More actions"
+				onclick={(e) => {
+					e.stopPropagation();
+					const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+					selectedPath = entry.path;
+					menu = { entry, x: r.left, y: r.bottom + 2 };
+				}}
+			>
+				<MoreHorizontal size={13} />
+			</button>
 		</div>
 		{#if entry.kind === 'folder' && st?.expanded}
 			{#if st.loading}
@@ -839,6 +952,33 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		flex: 1;
+	}
+	/* Hover-revealed row menu. Right-click still works; this makes the
+	 * actions discoverable for trackpad users and on touch. */
+	.row-more {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 18px;
+		height: 18px;
+		padding: 0;
+		border: none;
+		border-radius: 4px;
+		background: transparent;
+		color: var(--text-faint);
+		cursor: pointer;
+		opacity: 0;
+		transition: opacity 0.12s;
+	}
+	.tree-row:hover .row-more,
+	.tree-row.selected .row-more,
+	.row-more:focus-visible {
+		opacity: 1;
+	}
+	.row-more:hover {
+		background: var(--bg-elevated);
+		color: var(--text);
 	}
 	.tree-inline-input {
 		flex: 1;

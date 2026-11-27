@@ -106,6 +106,24 @@
 	 * window and its lower controls are unreachable. */
 	function clampToViewport(node: HTMLElement) {
 		const clamp = () => {
+			// Phones / very narrow windows: a 340px side flyout has nowhere to
+			// go, so turn every panel into a bottom sheet spanning the width.
+			if (window.innerWidth <= 760) {
+				node.style.position = 'fixed';
+				node.style.left = '8px';
+				node.style.right = '8px';
+				node.style.top = 'auto';
+				node.style.bottom = '8px';
+				node.style.minWidth = '0';
+				node.style.maxHeight = '70vh';
+				return;
+			}
+			node.style.position = '';
+			node.style.left = '';
+			node.style.right = '';
+			node.style.top = '';
+			node.style.bottom = '';
+			node.style.minWidth = '';
 			node.style.maxHeight = '';
 			const rect = node.getBoundingClientRect();
 			const available = window.innerHeight - rect.top - 12;

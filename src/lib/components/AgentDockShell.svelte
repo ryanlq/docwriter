@@ -19,6 +19,8 @@
 		onNewSession?: () => void | Promise<void>;
 		onWakeUp?: () => void;
 		onCancel?: () => void;
+		/** Cancel a queued (not yet running) submission by id. */
+		onCancelQueued?: (id: number) => void;
 		onToggleMuted?: () => void;
 		onTogglePaused?: () => void;
 		/** false once /api/auth-status says the active provider has no key or
@@ -32,6 +34,7 @@
 		onNewSession,
 		onWakeUp,
 		onCancel,
+		onCancelQueued,
 		onToggleMuted,
 		onTogglePaused,
 		authConfigured = true,
@@ -124,10 +127,27 @@
 			document.documentElement.style.removeProperty('--dock-reserved-bottom');
 		}
 	});
+
+	/** Escape closes the expanded dock. On narrow windows the dock is a
+	 * full-width sheet over a dimmed backdrop, so there must be a keyboard
+	 * and click path out of it. */
+	function onDockKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && expanded) {
+			e.preventDefault();
+			dockExpanded.set(false);
+		}
+	}
 </script>
+
+<svelte:window onkeydown={onDockKeydown} />
 
 <div class="dock-shell" class:expanded bind:this={shellEl}>
 	{#if expanded}
+		<div
+			class="dock-backdrop"
+			role="presentation"
+			onclick={() => dockExpanded.set(false)}
+		></div>
 		<div class="dock-panel">
 			{#if !authConfigured}
 				<div class="auth-strip" role="status">
@@ -140,6 +160,7 @@
 				{onNewSession}
 				{onWakeUp}
 				{onCancel}
+				{onCancelQueued}
 				{onToggleMuted}
 				{onTogglePaused}
 				{dock}
@@ -213,6 +234,8 @@
 	.dock-panel {
 		width: min(420px, calc(100vw - 32px));
 		height: min(600px, 70vh);
+		position: relative;
+		z-index: 1;
 		background: var(--pane-bg);
 		border: 1px solid var(--border-light);
 		border-radius: 12px;
@@ -220,6 +243,29 @@
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
+	}
+	/* Only rendered while expanded; hidden on roomy windows where the dock
+	 * floats beside the document without covering it. */
+	.dock-backdrop {
+		display: none;
+		position: fixed;
+		inset: 0;
+		z-index: 0;
+		background: rgba(0, 0, 0, 0.28);
+	}
+	@media (max-width: 760px) {
+		.dock-shell {
+			left: 8px;
+			right: 8px;
+			bottom: 8px;
+		}
+		.dock-backdrop {
+			display: block;
+		}
+		.dock-panel {
+			width: 100%;
+			height: min(75vh, 640px);
+		}
 	}
 	.auth-strip {
 		flex: none;

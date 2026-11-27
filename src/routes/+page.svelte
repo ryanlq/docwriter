@@ -31,6 +31,7 @@
 	import AuthSetupDialog from '$lib/components/AuthSetupDialog.svelte';
 	import CustomModelDialog from '$lib/components/CustomModelDialog.svelte';
 	import SessionBrowser from '$lib/components/SessionBrowser.svelte';
+	import HelpDialog from '$lib/components/HelpDialog.svelte';
 	import { themes, applyTheme } from '$lib/themes';
 	import { proposalFingerprints, summarizeThreadMarks, type ThreadMarkSummary } from '$lib/shared/proposals';
 	import {
@@ -131,6 +132,8 @@
 		openCommentThreadId,
 		openCommentThreadByTab,
 		queuedSubmissionCount,
+		queuedPreviews,
+		type QueuedPreview,
 		activeReviewer,
 		customReviewers,
 		type ActiveReviewerInfo
@@ -183,10 +186,47 @@
 	// a button click firing just as the idle timer callback is about to run).
 	let submitInFlight = false;
 	let queuedSubmissions: Array<{
+		id: number;
 		trigger?: string;
 		planMode?: boolean;
 		reviewer?: ActiveReviewerInfo;
 	}> = [];
+	let nextQueueId = 1;
+
+	/** One-line label for the queued-item list in the dock. Mirrors the
+	 * trigger semantics: an empty trigger is an implicit "review the docs"
+	 * wake, otherwise it's the user's own text (truncated). */
+	function queuedLabel(item: { trigger?: string; planMode?: boolean; reviewer?: ActiveReviewerInfo }): string {
+		if (item.reviewer) return `Critique: ${item.reviewer.name}`;
+		const text = item.trigger?.trim();
+		if (!text) return 'Review the docs';
+		const oneLine = text.replace(/\s+/g, ' ');
+		const prefix = item.planMode ? 'Plan: ' : '';
+		return prefix + (oneLine.length > 90 ? oneLine.slice(0, 90) + '…' : oneLine);
+	}
+	function queuedKind(item: { trigger?: string; planMode?: boolean; reviewer?: ActiveReviewerInfo }): QueuedPreview['kind'] {
+		if (item.reviewer) return 'review';
+		if (item.planMode) return 'plan';
+		return item.trigger?.trim() ? 'message' : 'wake';
+	}
+	/** Keep the internal queue and the dock's preview store in lockstep. */
+	function syncQueuedPreviews() {
+		queuedSubmissionCount.set(queuedSubmissions.length);
+		queuedPreviews.set(
+			queuedSubmissions.map((item) => ({
+				id: item.id,
+				label: queuedLabel(item),
+				kind: queuedKind(item)
+			}))
+		);
+	}
+	/** Drop one not-yet-started submission. The in-flight render is untouched;
+	 * only items waiting behind it are removed. */
+	function cancelQueued(id: number) {
+		const before = queuedSubmissions.length;
+		queuedSubmissions = queuedSubmissions.filter((item) => item.id !== id);
+		if (queuedSubmissions.length !== before) syncQueuedPreviews();
+	}
 
 	let currentAbort: AbortController | null = null;
 	/** A provider can accept the request and then emit nothing (dead
@@ -324,7 +364,11 @@
 	// the agent creates a workspace file via write_doc — the new file ends
 	// up in `tabs.order` (which we observe below) but FileTree caches its
 	// own listing per folder and would otherwise stay stale.
-	let fileTreeRef: { refresh: () => Promise<void> } | undefined = $state();
+	let fileTreeRef: {
+		refresh: () => Promise<void>;
+		newFile?: (parentPath?: string | null) => void;
+		newFolder?: (parentPath?: string | null) => void;
+	} | undefined = $state();
 
 	// When the tab list grows (agent created a file via write_doc, or any
 	// other path that opens a new tab), refresh the file tree so the new
@@ -634,8 +678,144 @@
 		});
 	}
 
+	/** Empty-state CTA: drop a short sample into the workspace so a first-run
+	 * writer has something real to look at (and the agent has a document to
+	 * review). Never overwrites: if welcome.md exists, try welcome-2.md, … */
+	async function createSampleDocument() {
+		const content = `# Welcome to DocWriter
+
+This is a real file in your workspace — edits save themselves, so there is
+no Save button.
+
+## What to try
+
+- Click **Agent** in the bottom-right corner and ask it to review this page.
+- Select a sentence and leave a comment.
+- Open the **File** menu for new/open/download/preview.
+
+When you're done, delete this file from the Files pane.
+`;
+		for (let i = 1; i <= 20; i++) {
+			const path = i === 1 ? 'welcome.md' : `welcome-${i}.md`;
+			const res = await fetch('/api/files', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ path, content })
+			});
+			if (res.ok) {
+				await createTab(path);
+				await fileTreeRef?.refresh();
+				return;
+			}
+			if (res.status !== 409) {
+				pushToast({
+					kind: 'error',
+					title: 'Could not create the sample',
+					body: await res.text().catch(() => `Request failed (${res.status}).`),
+					refId: 'sample-create'
+				});
+				return;
+			}
+		}
+	}
+
 	async function handleDropFiles(files: File[]) {
 		await importFilesIntoWorkspace(files, '');
+	}
+
+	// ── File-menu operations ────────────────────────────────────────────
+	/** Hidden picker behind File → Open file… (and Cmd/Ctrl+O). Importing
+	 * runs through the same path as drag-and-drop, so a file from anywhere
+	 * on disk lands in the workspace and opens its tab. */
+	let openFileInput: HTMLInputElement | null = $state(null);
+	function openFilePicker() {
+		openFileInput?.click();
+	}
+	async function onOpenFilePicked(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const files = [...(input.files ?? [])];
+		input.value = '';
+		if (files.length === 0) return;
+		await importFilesIntoWorkspace(files, '');
+	}
+
+	/** Download the active document's current (force-flushed) text. Talks to
+	 * the same GET /api/document the editor loads from, so unsaved keystrokes
+	 * just made in the CRDT are included. */
+	async function downloadCurrentFile() {
+		const tab = activeTabFilePath;
+		if (!tab) return;
+		try {
+			const res = await fetch(`/api/document?tab=${encodeURIComponent(tab)}`);
+			if (!res.ok) throw new Error(await res.text());
+			const data = await res.json();
+			const content = typeof data?.content === 'string' ? data.content : '';
+			const name = tab.split('/').pop() || 'document.txt';
+			const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = name;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+		} catch (err) {
+			pushToast({
+				kind: 'error',
+				title: 'Download failed',
+				body: err instanceof Error ? err.message : String(err),
+				refId: 'download-current-file'
+			});
+		}
+	}
+
+	/** Open the active file in the pop-out preview window (PDF viewer for
+	 * PDFs, rendered HTML for .md/.html, plain text otherwise). */
+	function previewActiveFile() {
+		const tab = activeTabFilePath;
+		if (!tab) return;
+		const url = `/preview?path=${encodeURIComponent(tab)}&theme=${encodeURIComponent(themeName)}`;
+		window.open(url, 'docwriter-preview', 'width=900,height=1200,resizable=yes,scrollbars=yes');
+	}
+
+	function copyWorkspacePath() {
+		void navigator.clipboard?.writeText(workspaceRoot).catch(() => {});
+		pushHistory({
+			type: 'notification',
+			timestamp: Date.now(),
+			text: workspaceRoot
+				? `Workspace path copied: ${workspaceRoot}`
+				: 'Workspace path is not available yet.',
+			priority: 'low'
+		});
+	}
+
+	/** The server is bound to one folder at launch, so switching workspaces
+	 * means restarting it. Say that plainly and point at the docs instead of
+	 * pretending a dropdown exists. */
+	function explainWorkspaceSwitch() {
+		pushHistory({
+			type: 'notification',
+			timestamp: Date.now(),
+			text: `DocWriter serves one folder per server: ${workspaceRoot || '(current workspace)'}. To switch, quit DocWriter, then relaunch it in the folder you want — for example, run \`npx docwriter .\` inside that folder. Files and agent history stay with their own folder.`,
+			priority: 'high'
+		});
+	}
+
+	/** Ctrl/Cmd+O and Ctrl/Cmd+S — the two file operations users try first.
+	 * Both are no-ops while typing in an input? No: S/O with a modifier never
+	 * types a character, so hijacking them is safe everywhere except when a
+	 * dialog already handled the key (it calls preventDefault first). */
+	function onGlobalKeydown(e: KeyboardEvent) {
+		if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+		if (e.defaultPrevented) return;
+		const key = e.key.toLowerCase();
+		if (key === 's') {
+			e.preventDefault();
+			void downloadCurrentFile();
+		} else if (key === 'o') {
+			e.preventDefault();
+			openFilePicker();
+		}
 	}
 
 	async function handleTreeDropFiles(files: File[], targetFolder: string) {
@@ -718,6 +898,8 @@
 	 * FileTree to highlight the active file. */
 	let activeTabFilePath = $state<string | null>(null);
 	let activeTabIsPdf = $state(false);
+	/** Absolute folder this server serves. File → Workspace shows it. */
+	let workspaceRoot = $state('');
 	$effect(() => {
 		activeTabFilePath = currentActiveTabId;
 		activeTabIsPdf = activeTabFilePath ? isPdfPath(activeTabFilePath) : false;
@@ -804,6 +986,18 @@
 				title: 'Not a document',
 				body: 'This is DocWriter state, not a writing file. You can inspect or back it up from disk, but it cannot be edited as a tab.',
 				refId: 'internal-file:' + entry.path
+			});
+			return;
+		}
+		// Binary formats (images, archives, media, office docs) never become
+		// tabs. The tree flags them; guard again for callers like keyboard
+		// activation or a stale tree. PDFs are not flagged — they have a viewer.
+		if (entry.binary) {
+			pushToast({
+				kind: 'error',
+				title: 'Can’t open this file',
+				body: `“${entry.name}” is a binary file. DocWriter edits plain text — convert it to Markdown or text first.`,
+				refId: 'binary-file:' + entry.path
 			});
 			return;
 		}
@@ -902,7 +1096,9 @@
 	async function persistAgentSettings(next: AgentSettings) {
 		try {
 			const tabId = getCurrentActiveTab();
-			if (!tabId) return;
+			// Agent settings are workspace-global (stored in runtime-state),
+			// so they must persist even before the first file is open — e.g.
+			// turning auto-review Off during first-run setup.
 			const q = tabId ? `?tab=${encodeURIComponent(tabId)}` : '';
 			await fetch(`/api/document${q}`, {
 				method: 'PUT',
@@ -1075,8 +1271,11 @@
 			// duplicates when there's already something behind it. Critique
 			// passes always queue: the user picked a reviewer on purpose.
 			if (isSkippableWhenQueued(trigger) && !reviewer && queuedSubmissions.length > 0) return;
-			queuedSubmissions = [...queuedSubmissions, { trigger, planMode, reviewer: reviewer ?? undefined }];
-			queuedSubmissionCount.set(queuedSubmissions.length);
+			queuedSubmissions = [
+				...queuedSubmissions,
+				{ id: nextQueueId++, trigger, planMode, reviewer: reviewer ?? undefined }
+			];
+			syncQueuedPreviews();
 			return;
 		}
 		// With no open tabs, only typed-message sends make sense; Wake Up /
@@ -1633,14 +1832,14 @@
 			let next = queuedSubmissions[0];
 			if (next) {
 				queuedSubmissions = queuedSubmissions.slice(1);
-				queuedSubmissionCount.set(queuedSubmissions.length);
+				syncQueuedPreviews();
 				// Skip generic auto-wakeups (accepted-edits, implicit "review
 				// docs" wakeup) when more specific user messages are queued
 				// behind them — they'd just duplicate the work.
 				while (isSkippableWhenQueued(next.trigger) && !next.reviewer && queuedSubmissions.length > 0) {
 					next = queuedSubmissions[0];
 					queuedSubmissions = queuedSubmissions.slice(1);
-					queuedSubmissionCount.set(queuedSubmissions.length);
+					syncQueuedPreviews();
 				}
 				if (!isSkippableWhenQueued(next.trigger) || next.reviewer || queuedSubmissions.length === 0) {
 					setTimeout(
@@ -1649,7 +1848,7 @@
 					);
 				}
 			} else {
-				queuedSubmissionCount.set(0);
+				syncQueuedPreviews();
 			}
 		}
 	}
@@ -2097,7 +2296,7 @@
 			currentAbort = null;
 		}
 		queuedSubmissions = [];
-		queuedSubmissionCount.set(0);
+		syncQueuedPreviews();
 		// Defensive: if the controller is gone (HMR re-instantiated this
 		// component while a render was in flight, leaving the store true
 		// but the closure orphaned), the abort above no-ops and the
@@ -2112,7 +2311,7 @@
 		// Drop any queued submissions before they can fire from
 		// submitDocument's finally block and re-populate cost after reset.
 		queuedSubmissions = [];
-		queuedSubmissionCount.set(0);
+		syncQueuedPreviews();
 		// Zero the dock immediately so a buffered SSE cost event from the
 		// aborted render can't land between awaits and the final reset.
 		resetSessionCost();
@@ -2205,6 +2404,7 @@
 	/** Custom-model dialog (replaces the old window.prompt). */
 	let customModelOpen = $state(false);
 	let sessionsOpen = $state(false);
+	let helpOpen = $state(false);
 
 	let themeName = $state('light');
 	selectedTheme.subscribe((v) => (themeName = v));
@@ -2307,6 +2507,59 @@
 		{
 			label: 'File',
 			items: [
+				{
+					kind: 'action' as const,
+					label: 'New file…',
+					onClick: () => fileTreeRef?.newFile?.()
+				},
+				{
+					kind: 'action' as const,
+					label: 'New folder…',
+					onClick: () => fileTreeRef?.newFolder?.()
+				},
+				{
+					kind: 'action' as const,
+					label: 'Open file…',
+					onClick: () => openFilePicker()
+				},
+				{ kind: 'divider' as const },
+				{
+					kind: 'action' as const,
+					label: 'Download current file',
+					disabled: !activeTabFilePath,
+					onClick: () => void downloadCurrentFile()
+				},
+				{
+					kind: 'action' as const,
+					label: 'Preview in window',
+					disabled: !activeTabFilePath,
+					onClick: () => previewActiveFile()
+				},
+				{ kind: 'divider' as const },
+				{
+					kind: 'submenu' as const,
+					label: 'Workspace',
+					items: [
+						{
+							kind: 'action' as const,
+							label: workspaceRoot || 'Current workspace',
+							disabled: true,
+							onClick: () => {}
+						},
+						{
+							kind: 'action' as const,
+							label: 'Copy workspace path',
+							disabled: !workspaceRoot,
+							onClick: () => copyWorkspacePath()
+						},
+						{
+							kind: 'action' as const,
+							label: 'Switch workspace…',
+							onClick: () => explainWorkspaceSwitch()
+						}
+					]
+				},
+				{ kind: 'divider' as const },
 				{
 					kind: 'action' as const,
 					label: 'Import feedback…',
@@ -2432,6 +2685,32 @@
 				{ kind: 'panel', label: 'Intended audience', panelKey: 'audience' },
 				{ kind: 'panel', label: 'Skills', panelKey: 'skills' },
 				{ kind: 'panel', label: 'Hooks', panelKey: 'hooks' }
+			]
+		},
+		{
+			label: 'Help',
+			items: [
+				{
+					kind: 'action' as const,
+					label: 'Help & shortcuts…',
+					onClick: () => {
+						helpOpen = true;
+					}
+				},
+				{
+					kind: 'action' as const,
+					label: 'Documentation',
+					onClick: () => {
+						window.open('https://docs.docwriter.org/', '_blank', 'noopener');
+					}
+				},
+				{
+					kind: 'action' as const,
+					label: 'Install guide',
+					onClick: () => {
+						window.open('https://docs.docwriter.org/install', '_blank', 'noopener');
+					}
+				}
 			]
 		}
 	]);
@@ -2563,6 +2842,14 @@
 
 	onMount(async () => {
 		void loadAuthStatus();
+		// Which folder this server is serving — shown in File → Workspace so
+		// the user can copy the path or find it on disk.
+		void fetch('/api/files')
+			.then((r) => (r.ok ? r.json() : null))
+			.then((d) => {
+				if (typeof d?.root === 'string') workspaceRoot = d.root;
+			})
+			.catch(() => {});
 		function clampSidebarPanels() {
 			if (filesVisible) {
 				if (!didInitFileTreeHeight) {
@@ -3167,6 +3454,19 @@
 	}
 </script>
 
+<svelte:window onkeydown={onGlobalKeydown} />
+
+<!-- File → Open file… -->
+<input
+	bind:this={openFileInput}
+	type="file"
+	multiple
+	class="visually-hidden-input"
+	onchange={onOpenFilePicked}
+	tabindex="-1"
+	aria-hidden="true"
+/>
+
 <div class="app">
 	<header class="header">
 		<div class="header-left">
@@ -3222,6 +3522,11 @@
 			/>
 		</div>
 	</header>
+
+	<div class="narrow-hint" role="note">
+		Narrow window — panels open as bottom sheets and the comment gutter is hidden. Widen above
+		900px for the full layout.
+	</div>
 
 	<ReferenceCalibrationDialog
 		open={styleDialogOpen}
@@ -3342,10 +3647,38 @@
 						{/key}
 					{:else if docLoaded}
 						<div class="empty-editor-state">
-							<div class="empty-editor-title">No file open</div>
+							<div class="empty-editor-title">Start writing</div>
 							<div class="empty-editor-copy">
-								Open a file from the left sidebar, or create a new one there.
+								DocWriter keeps every change automatically. Pick one of these to get a page
+								open.
 							</div>
+							<div class="empty-editor-actions">
+								<button
+									class="empty-editor-btn primary"
+									onclick={() => fileTreeRef?.newFile?.()}
+								>
+									New file
+								</button>
+								<button class="empty-editor-btn" onclick={() => openFilePicker()}>
+									Open a file…
+								</button>
+								<button class="empty-editor-btn" onclick={() => void createSampleDocument()}>
+									Try a sample
+								</button>
+							</div>
+							<ol class="empty-editor-steps">
+								<li>Write — there is no Save button; changes are kept as you type.</li>
+								<li>Select text to leave a comment, or press the Agent pill to review.</li>
+								<li>Use File → Download current file for a plain-text copy.</li>
+							</ol>
+							{#if authLoaded && !currentAuthConfigured}
+								<div class="empty-editor-note">
+									AI is not connected yet, so the agent stays idle.
+									<button class="empty-editor-link" onclick={() => (authSetupOpen = true)}>
+										Set up AI
+									</button>
+								</div>
+							{/if}
 						</div>
 					{/if}
 				</section>
@@ -3369,6 +3702,7 @@
 		onNewSession={newSession}
 		onWakeUp={docLoaded && activeTabFilePath && !activeTabIsPdf ? () => submit() : undefined}
 		onCancel={cancelRender}
+		onCancelQueued={cancelQueued}
 		onToggleMuted={toggleMuted}
 		onTogglePaused={togglePaused}
 		authConfigured={currentAuthConfigured}
@@ -3393,6 +3727,8 @@
 />
 
 <Dialog />
+
+<HelpDialog open={helpOpen} onClose={() => (helpOpen = false)} />
 
 <AuthSetupDialog
 	open={authSetupOpen}
@@ -3433,6 +3769,15 @@
 />
 
 <style>
+	.visually-hidden-input {
+		position: fixed;
+		left: -9999px;
+		top: 0;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+		pointer-events: none;
+	}
 	/* ── Typography ──
 	   - Inter for all UI chrome (header, panes, buttons, dropdowns)
 	   - Lora for the editor prose only (set in TiptapEditor.svelte)
@@ -3476,12 +3821,29 @@
 		padding: 10px 16px;
 		border-bottom: 1px solid var(--border-light);
 		background: var(--header-bg);
+		/* Header controls have a natural minimum width; without these the
+		 * whole documentElement grew to ~810px and a 530px window scrolled
+		 * sideways with the right-hand controls cut off. */
+		min-width: 0;
+		gap: 8px;
 	}
 	.header-left {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		flex: 1;
+		min-width: 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scrollbar-width: none;
+	}
+	.header-left::-webkit-scrollbar {
+		display: none;
+	}
+	/* Keep every control at its natural size; the row scrolls instead of
+	 * squashing icons into unreadable stubs. */
+	.header-left > :global(*) {
+		flex: 0 0 auto;
 	}
 	.logo {
 		flex-shrink: 0;
@@ -3709,6 +4071,70 @@
 		line-height: 1.5;
 		color: var(--text-faint);
 	}
+	.empty-editor-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
+		margin-top: 6px;
+	}
+	.empty-editor-btn {
+		height: 30px;
+		padding: 0 14px;
+		border: 1px solid var(--border-light);
+		border-radius: 7px;
+		background: var(--bg-elevated);
+		color: var(--text);
+		font: inherit;
+		font-size: 12.5px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.empty-editor-btn:hover {
+		background: var(--bg-hover);
+	}
+	.empty-editor-btn.primary {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: #fff;
+	}
+	.empty-editor-btn.primary:hover {
+		filter: brightness(1.06);
+	}
+	.empty-editor-steps {
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+		counter-reset: empty-step;
+		font-size: 12px;
+		line-height: 1.6;
+		color: var(--text-faint);
+		text-align: left;
+	}
+	.empty-editor-steps li {
+		counter-increment: empty-step;
+	}
+	.empty-editor-steps li::before {
+		content: counter(empty-step) '.';
+		display: inline-block;
+		width: 16px;
+		color: var(--text-faint);
+		font-variant-numeric: tabular-nums;
+	}
+	.empty-editor-note {
+		margin-top: 8px;
+		font-size: 12px;
+		color: var(--text-faint);
+	}
+	.empty-editor-link {
+		border: none;
+		background: none;
+		padding: 0;
+		font: inherit;
+		color: var(--accent);
+		cursor: pointer;
+		text-decoration: underline;
+	}
 	/* Narrow-window geometry (14" laptops and below). The editor grid is
 	 * 900px paper + 352px comment margin + gaps ≈ 1320px; under ~1600px of
 	 * window that leaves no slack and the floating agent dock pill lands on
@@ -3726,6 +4152,50 @@
 		.app {
 			--paper-width: 660px;
 			--comment-width: 240px;
+		}
+	}
+	/* Below ~1100px there is no room for page + comment margin side by side:
+	 * the 660 + 352 layout overflowed and pushed the whole document sideways.
+	 * Give the paper all the width and hide the gutter (comments stay in the
+	 * outline/tab badges). */
+	@media (max-width: 1100px) {
+		.app {
+			--paper-width: 100%;
+			--comment-width: 0px;
+		}
+		.source-workspace,
+		.source-workspace.line-numbers-off,
+		.source-preview-layout.split-preview-open .source-workspace.line-numbers-off {
+			--gutter-width: 0px;
+		}
+	}
+	/* Phone / half-screen widths: the wordmark and reference pill are the
+	 * first things to go; the rest of the header scrolls horizontally. */
+	@media (max-width: 760px) {
+		.header {
+			padding: 8px 10px;
+		}
+		.app-title {
+			display: none;
+		}
+		.header-left :global(.reference-pill) {
+			display: none;
+		}
+	}
+	.narrow-hint {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		padding: 5px 12px;
+		font-size: 11.5px;
+		line-height: 1.4;
+		color: var(--text-faint);
+		background: color-mix(in srgb, #d89614 8%, var(--header-bg));
+		border-bottom: 1px solid var(--border-light);
+	}
+	@media (max-width: 640px) {
+		.narrow-hint {
+			display: flex;
 		}
 	}
 	@media (max-width: 1600px) {

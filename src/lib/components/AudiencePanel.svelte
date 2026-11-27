@@ -14,7 +14,8 @@
 		agency: 'conservative',
 		muted: false,
 		paused: false,
-		intendedAudience: ''
+		intendedAudience: '',
+		autoReviewMs: 30_000
 	});
 	let draft = $state('');
 	let dirty = $state(false);

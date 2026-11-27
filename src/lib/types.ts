@@ -240,6 +240,10 @@ export interface AgentSettings {
 	/** Free-text description of who the draft is for. Empty means no audience
 	 * bias. Injected into the agent prompt via session_state when it changes. */
 	intendedAudience: string;
+	/** How long the editor waits after the last keystroke before waking the
+	 * agent on its own. 0 disables auto-review entirely. Default 30s: the old
+	 * hard-coded 3s turned ordinary pauses into unexpected runs and cost. */
+	autoReviewMs: number;
 }
 
 /** Canonical default agent settings. Imported by the server runtime-state.
@@ -249,7 +253,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
 	agency: 'conservative',
 	muted: false,
 	paused: false,
-	intendedAudience: ''
+	intendedAudience: '',
+	autoReviewMs: 30_000
 };
 
 // ---------------------------------------------------------------------------

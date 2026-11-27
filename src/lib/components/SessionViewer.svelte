@@ -10,6 +10,18 @@
 
 	/** Render a markdown string to HTML. Returns plain escaped HTML if marked
 	 * throws for any reason — never throws back to the caller. */
+	/** Strip prompt-protocol blocks the model sometimes echoes back
+	 * (`<workspace_state>…`), plus the internal "No response requested."
+	 * sentinel, so the transcript reads like a conversation. */
+	function sanitizeAgentText(text: string | undefined): string {
+		if (!text) return '';
+		return text
+			.replace(/<(workspace_state|session_state|author_style|user_message|user_feedback)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+			.replace(/\bNo response requested\.?/gi, 'Nothing needed changing.')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim();
+	}
+
 	function renderMarkdown(text: string): string {
 		if (!text) return '';
 		try {
@@ -924,7 +936,8 @@
 								</div>
 
 							{:else if ev.kind === 'assistant_text'}
-								{@const preview = textPreview(ev.text)}
+								{@const clean = sanitizeAgentText(ev.text)}
+								{@const preview = textPreview(clean)}
 								<div class="card asst-card">
 									<button class="card-header collapsible" onclick={() => toggleExpand(i)}>
 										<span class="role-badge asst-badge">{assistantLabel}</span>
@@ -948,7 +961,7 @@
 										</span>
 									</button>
 									{#if isOpen}
-										<div class="card-body md-body">{@html renderMarkdown(ev.text ?? '')}</div>
+										<div class="card-body md-body">{@html renderMarkdown(clean)}</div>
 									{/if}
 								</div>
 

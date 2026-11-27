@@ -55,7 +55,14 @@
 	import { isModEnter } from '$lib/keyboard';
 	import type { ThreadMarkSummary } from '$lib/shared/proposals';
 
-	const IDLE_MS = 3_000;
+	/** Fallback only: the live value comes from agentSettings.autoReviewMs.
+	 * 30s (not the old 3s) is the default because ordinary pauses should not
+	 * become surprise runs and provider charges. */
+	const DEFAULT_AUTO_REVIEW_MS = 30_000;
+	function autoReviewMs(): number {
+		const v = $agentSettings.autoReviewMs;
+		return typeof v === 'number' ? v : DEFAULT_AUTO_REVIEW_MS;
+	}
 
 	interface Props {
 		/** Workspace path for the tab this editor instance is bound to. */
@@ -1122,8 +1129,13 @@
 	}
 
 	function startCountdown() {
-		idleDeadline = Date.now() + IDLE_MS;
-		submitCountdown.set(Math.ceil(IDLE_MS / 1000));
+		const ms = autoReviewMs();
+		if (ms <= 0) {
+			clearCountdown();
+			return;
+		}
+		idleDeadline = Date.now() + ms;
+		submitCountdown.set(Math.ceil(ms / 1000));
 		if (countdownInterval) clearInterval(countdownInterval);
 		countdownInterval = setInterval(() => {
 			const remaining = Math.max(0, Math.ceil((idleDeadline - Date.now()) / 1000));
@@ -1144,8 +1156,9 @@
 	}
 
 	function restartIdleCountdown() {
-		// Fully paused: never start the 3-2-1 auto-wake countdown.
-		if ($agentSettings.paused) {
+		// Fully paused or auto-review disabled: never start the countdown.
+		const ms = autoReviewMs();
+		if ($agentSettings.paused || ms <= 0) {
 			cancelIdleTimer();
 			return;
 		}
@@ -1168,13 +1181,15 @@
 			const unchanged = idleBaselineText !== null && current === idleBaselineText;
 			idleBaselineText = null;
 			if (!unchanged && onSubmit) onSubmit();
-		}, IDLE_MS);
+		}, ms);
 	}
 
-	// If the user pauses mid-countdown, clear it immediately so the pill
-	// stops showing 3s/2s/1s and no pending timeout can still fire.
+	// If the user pauses or switches auto-review off mid-countdown, clear it
+	// immediately so no pending timeout can still fire.
 	$effect(() => {
-		if ($agentSettings.paused) cancelIdleTimer();
+		if ($agentSettings.paused || ($agentSettings.autoReviewMs ?? DEFAULT_AUTO_REVIEW_MS) <= 0) {
+			cancelIdleTimer();
+		}
 	});
 
 	/**

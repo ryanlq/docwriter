@@ -14,7 +14,8 @@
 		agency: 'conservative',
 		muted: false,
 		paused: false,
-		intendedAudience: ''
+		intendedAudience: '',
+		autoReviewMs: 30_000
 	});
 	let previewAgency: Agency | null = $state(null);
 	agentSettings.subscribe((v) => (settings = v));
@@ -47,6 +48,19 @@
 		}
 	};
 	const visibleAgency = $derived(previewAgency ?? settings.agency);
+
+	const autoReviewOptions: Array<{ ms: number; label: string }> = [
+		{ ms: 0, label: 'Off' },
+		{ ms: 30_000, label: '30s' },
+		{ ms: 10_000, label: '10s' },
+		{ ms: 3_000, label: '3s' }
+	];
+	const autoReviewMs = $derived(settings.autoReviewMs ?? 30_000);
+
+	function selectAutoReview(ms: number) {
+		if (autoReviewMs === ms) return;
+		void updateSettings({ autoReviewMs: ms });
+	}
 
 	function selectAgency(level: Agency) {
 		if (settings.agency === level) return;
@@ -85,6 +99,35 @@
 			{/each}
 		</div>
 		<div class="setting-detail">{autonomyCopy[visibleAgency].description}</div>
+	</div>
+
+	<div class="settings-section">
+		<div class="setting-label">Auto-review</div>
+		<div class="setting-hint">
+			How long to wait after you stop typing before the agent reviews on its own. Off means it
+			only runs when you ask. Longer waits send fewer requests and cost less.
+		</div>
+		<div class="agency-slider">
+			{#each autoReviewOptions as option}
+				<button
+					class="agency-btn"
+					class:active={autoReviewMs === option.ms}
+					type="button"
+					aria-pressed={autoReviewMs === option.ms}
+					onclick={() => selectAutoReview(option.ms)}
+				>
+					{option.label}
+				</button>
+			{/each}
+		</div>
+		<div class="setting-detail">
+			{#if autoReviewMs === 0}
+				The agent stays quiet until you press Wake up or send a message.
+			{:else}
+				The agent reviews after {Math.round(autoReviewMs / 1000)} seconds of no typing. It skips
+				wakes while the window is hidden.
+			{/if}
+		</div>
 	</div>
 
 </div>

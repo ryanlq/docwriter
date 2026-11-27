@@ -5,7 +5,7 @@
 	import { marked } from 'marked';
 	import { FileEdit, User, Bot, Play, CheckCircle, XCircle, Eye, Terminal, Maximize2, X, RotateCcw, ScrollText, Cat, Sparkles, BellOff, Bell, ChevronDown, Pause } from 'lucide-svelte';
 	import type { HistoryEntry } from '$lib/types';
-	import { agentHistory, isRendering, historyVerbosity, sessionCost, agentSettings, threadMarks, submitCountdown, activeReviewer, type SessionCost } from '$lib/stores';
+	import { agentHistory, isRendering, historyVerbosity, sessionCost, agentSettings, threadMarks, submitCountdown, activeReviewer, queuedPreviews, type SessionCost, type QueuedPreview } from '$lib/stores';
 	import type { HistoryVerbosity } from '$lib/stores';
 	import { onMount, onDestroy, type Snippet } from 'svelte';
 	import SessionViewer from './SessionViewer.svelte';
@@ -29,6 +29,9 @@
 		/** When provided, a chevron-down button is shown that collapses the
 		 * floating dock back to its pill (AgentDockShell). */
 		onCollapse?: () => void;
+		/** Cancel one queued (not-yet-started) submission by id. The in-flight
+		 * render is unaffected; use onCancel for that. */
+		onCancelQueued?: (id: number) => void;
 		/** Optional slot for the remaining action buttons (Send, etc.). */
 		dock?: Snippet;
 	}
@@ -39,6 +42,7 @@
 		onToggleMuted,
 		onTogglePaused,
 		onCollapse,
+		onCancelQueued,
 		dock
 	}: Props = $props();
 
@@ -103,6 +107,8 @@
 
 	let rendering = $state(false);
 	isRendering.subscribe((v) => (rendering = v));
+	let queued = $state<QueuedPreview[]>([]);
+	queuedPreviews.subscribe((v) => (queued = v));
 	// Idle countdown surfaced from the editor's auto-submit timer (3s
 	// after the last user keystroke). 0 = no countdown active.
 	let countdown = $state(0);
@@ -210,6 +216,21 @@
 	let verbosity = $state<HistoryVerbosity>('verbose');
 	historyVerbosity.subscribe((v) => (verbosity = v));
 
+	/** Assistant output occasionally echoes the prompt protocol blocks
+	 * (`<workspace_state>`, `<session_state>`, …) or the SDK's literal
+	 * "No response requested." sentinel. Neither belongs in the transcript:
+	 * strip the blocks and translate the sentinel into plain language. */
+	function displayAssistantText(text: string): string {
+		return text
+			.replace(
+				/<(workspace_state|session_state|author_style|user_message|user_feedback)\b[^>]*>[\s\S]*?<\/\1>/gi,
+				''
+			)
+			.replace(/\bNo response requested\.?/gi, 'Nothing needed changing.')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim();
+	}
+
 	/** Minimal-mode filter: keep user-facing conversation, actual file
 	 * mutations (Edit/Write tool calls), hook runs, and important status.
 	 * Hide intermediate tool noise and housekeeping actions. */
@@ -230,7 +251,7 @@
 			}
 			return true;
 		}
-		if (e.type === 'assistant_text') return e.text.trim() !== '';
+		if (e.type === 'assistant_text') return displayAssistantText(e.text) !== '';
 		if (e.type === 'hook_run') return true;
 		if (e.type === 'tool_call') {
 			// Keep actual document mutations: the built-in Edit/Write tools and
@@ -259,9 +280,12 @@
 	}
 
 	const displayed = $derived(
-		verbosity === 'minimal'
-			? [...entries].filter(keepInMinimal).reverse()
-			: [...entries].reverse()
+		(verbosity === 'minimal'
+			? [...entries].filter(keepInMinimal)
+			: [...entries].filter(
+					(e) => e.type !== 'assistant_text' || displayAssistantText(e.text) !== ''
+				)
+		).reverse()
 	);
 
 	/** While the agent is rendering, the most recent user_action entry is
@@ -276,7 +300,7 @@
 		expanded = {
 			kind: 'assistant',
 			title: kind === 'thinking' ? 'Agent thinking' : 'Agent message',
-			text,
+			text: displayAssistantText(text),
 			timestamp
 		};
 	}
@@ -424,6 +448,14 @@
 				</button>
 			{/snippet}
 		</ShineBorder>
+		{#if cost.rounds > 0}
+			<span
+				class="session-stat"
+				use:tooltip={`Session so far: ${formatCost(cost.totalCostUsd)} across ${cost.rounds} round${cost.rounds === 1 ? '' : 's'}. ${formatTokens(cost.inputTokens)} in, ${formatTokens(cost.outputTokens)} out, ${formatTokens(cost.cacheReadTokens)} cache read.`}
+			>
+				{formatCost(cost.totalCostUsd)} · {cost.rounds} round{cost.rounds === 1 ? '' : 's'}
+			</span>
+		{/if}
 		{#if dock}
 			<div class="header-actions">
 				{#if onToggleMuted}
@@ -473,6 +505,28 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if queued.length > 0}
+		<div class="queue-strip" role="status" aria-label="Queued agent runs">
+			<span class="queue-strip-label">Queued ({queued.length})</span>
+			{#each queued as item (item.id)}
+				<span class="queue-chip" data-kind={item.kind} title={item.label}>
+					<span class="queue-chip-text">{item.label}</span>
+					{#if onCancelQueued}
+						<button
+							type="button"
+							class="queue-chip-cancel"
+							aria-label="Cancel queued item: {item.label}"
+							use:tooltip={'Remove this queued run. It has not started yet.'}
+							onclick={() => onCancelQueued?.(item.id)}
+						>
+							<X size={9} />
+						</button>
+					{/if}
+				</span>
+			{/each}
+		</div>
+	{/if}
 
 	{#if $activeReviewer}
 		<div class="reviewer-strip" style:--reviewer-color={$activeReviewer.color}>
@@ -589,7 +643,7 @@
 				<details class="entry assistant-text">
 					<summary class="assistant-summary">
 						<Bot size={11} color="#16a34a" />
-						<span class="assistant-preview">{assistantPreview(entry.text)}</span>
+						<span class="assistant-preview">{assistantPreview(displayAssistantText(entry.text))}</span>
 						<button
 							type="button"
 							class="expand-btn"
@@ -601,13 +655,13 @@
 						</button>
 						<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 					</summary>
-					<div class="assistant-body">{@html renderMarkdown(entry.text)}</div>
+					<div class="assistant-body">{@html renderMarkdown(displayAssistantText(entry.text))}</div>
 				</details>
 			{:else if entry.type === 'assistant_thinking' && entry.text.trim()}
 				<details class="entry thinking-text">
 					<summary class="assistant-summary">
 						<Bot size={11} color="#6366f1" />
-						<span class="assistant-preview">Thinking: {assistantPreview(entry.text)}</span>
+						<span class="assistant-preview">Thinking: {assistantPreview(displayAssistantText(entry.text))}</span>
 						<button
 							type="button"
 							class="expand-btn"
@@ -619,7 +673,7 @@
 						</button>
 						<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 					</summary>
-					<div class="assistant-body thinking-body">{@html renderMarkdown(entry.text)}</div>
+					<div class="assistant-body thinking-body">{@html renderMarkdown(displayAssistantText(entry.text))}</div>
 				</details>
 			{:else if entry.type === 'status'}
 				<div class="entry status-line">
@@ -801,6 +855,78 @@
 		box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
 	}
 	/* Reviewer strip — shown under the header while a critique pass runs. */
+	/* Visible session spend so the number is not hidden in a tooltip. */
+	.session-stat {
+		flex: 0 0 auto;
+		font-size: 10.5px;
+		font-variant-numeric: tabular-nums;
+		color: var(--text-faint);
+		padding: 2px 6px;
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--text) 4%, transparent);
+		cursor: default;
+		white-space: nowrap;
+	}
+	/* Queued-run strip: every message waiting behind the in-flight render,
+	 * each individually cancellable. */
+	.queue-strip {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px;
+		margin: 0 8px 8px;
+		padding: 5px 8px;
+		background: color-mix(in srgb, var(--accent) 6%, var(--bg-elevated));
+		border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-light));
+		border-radius: 8px;
+	}
+	.queue-strip-label {
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--accent);
+		flex: none;
+	}
+	.queue-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 2px 4px 2px 7px;
+		border-radius: 999px;
+		background: var(--bg-elevated);
+		border: 1px solid var(--border-light);
+		font-size: 11px;
+		color: var(--text-secondary);
+	}
+	.queue-chip[data-kind='review'] {
+		border-color: color-mix(in srgb, var(--accent-subject, var(--accent)) 40%, var(--border-light));
+	}
+	.queue-chip-text {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		max-width: 190px;
+	}
+	.queue-chip-cancel {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 15px;
+		height: 15px;
+		padding: 0;
+		border: none;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--text-faint);
+		cursor: pointer;
+		flex: none;
+	}
+	.queue-chip-cancel:hover {
+		background: var(--bg-hover);
+		color: var(--text);
+	}
 	.reviewer-strip {
 		display: flex;
 		align-items: center;

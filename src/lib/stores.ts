@@ -560,12 +560,23 @@ export const chatCompose = writable<ChatComposeDraft>({
 	images: []
 });
 
+/** Read-only preview of messages waiting behind the in-flight render.
+ * The queue itself lives in +page.svelte; this mirror lets the dock show
+ * each pending request with a cancel button instead of just a badge. */
+export interface QueuedPreview {
+	id: number;
+	label: string;
+	kind: 'message' | 'wake' | 'review' | 'plan';
+}
+export const queuedPreviews = writable<QueuedPreview[]>([]);
+
 /** Agent behavior settings. Persisted through the server runtime-state
  * layer (SQLite-backed) whenever the user changes them via the settings UI. */
 export const agentSettings = writable<AgentSettings>({
 	agency: 'conservative',
 	muted: false,
 	paused: false,
-	intendedAudience: ''
+	intendedAudience: '',
+	autoReviewMs: 30_000
 });
 

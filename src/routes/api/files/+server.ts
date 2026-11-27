@@ -20,6 +20,7 @@ import {
 } from 'fs';
 import { join, dirname } from 'path';
 import { resolveWorkspacePath } from '$lib/server/workspace-path';
+import { isBinaryTabPath, getEffectiveRoot } from '$lib/server/document-files';
 import { listDocuments, renameDocument } from '$lib/server/documents-store';
 import { destroyTabState, unloadTabDoc, flushTabMarkdownNow } from '$lib/server/ws-server';
 import { migrateTabCaches } from '$lib/server/ydoc-persistence';
@@ -28,6 +29,12 @@ import { migrateTabCaches } from '$lib/server/ydoc-persistence';
  * workspace. `.docwriter/` is intentionally NOT here; the user wants to
  * see it (its contents are often the target of rule / hook edits). */
 const HIDDEN = new Set(['.git', 'node_modules', '.svelte-kit', 'build', '.DS_Store']);
+
+/** PDFs are "binary" by extension but the app has a real viewer for them,
+ * so they must remain openable from the tree. */
+function isPdfPath(path: string): boolean {
+	return path.toLowerCase().endsWith('.pdf');
+}
 
 interface Entry {
 	name: string;
@@ -40,6 +47,10 @@ interface Entry {
 	/** True for anything inside `.docwriter/` — the app's own state
 	 * (SQLite DB, hooks.json, scratch files). Rendered with an accent. */
 	internal: boolean;
+	/** True when the file is a binary format DocWriter cannot edit. PDFs are
+	 * excluded: they open in the dedicated viewer, so the tree must keep
+	 * them clickable. */
+	binary: boolean;
 }
 
 export const GET: RequestHandler = async ({ url }) => {
@@ -71,7 +82,8 @@ export const GET: RequestHandler = async ({ url }) => {
 			watched: childRel === 'notes' || childRel.startsWith('notes/'),
 			internal: ['.docwriter', '.agents', '.claude'].some(
 				(prefix) => childRel === prefix || childRel.startsWith(prefix + '/')
-			)
+			),
+			binary: kind === 'file' && isBinaryTabPath(childRel) && !isPdfPath(childRel)
 		});
 	}
 
@@ -81,7 +93,9 @@ export const GET: RequestHandler = async ({ url }) => {
 		return a.name.localeCompare(b.name);
 	});
 
-	return json({ path: relPath, entries });
+	// `root` lets the client show/copy which folder this server is serving
+	// (File → Workspace). Only meaningful at the top level.
+	return json({ path: relPath, entries, root: relPath === '' ? getEffectiveRoot() : undefined });
 };
 
 /** POST /api/files { path, kind?: 'file'|'folder', content?: string, encoding?: 'base64' } —
