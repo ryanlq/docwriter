@@ -215,18 +215,21 @@ export function codexClientOptions(
 export class CodexProvider implements AgentProvider {
 	readonly id = 'codex' as const;
 
-	private async createClient(): Promise<any> {
+	private async createClient(options?: ProviderQueryOptions): Promise<any> {
 		await loadSdk();
 		if (!Codex) throw new Error('Codex SDK failed to load.');
-		const options = codexClientOptions(process.env, getEffectiveDocwriterDir());
-		if (options.env.CODEX_HOME && options.apiKey) {
-			await mkdir(options.env.CODEX_HOME, { recursive: true });
+		const env = options?.credentials?.apiKey
+			? { ...process.env, CODEX_API_KEY: options.credentials.apiKey }
+			: process.env;
+		const clientOptions = codexClientOptions(env, getEffectiveDocwriterDir());
+		if (clientOptions.env.CODEX_HOME && clientOptions.apiKey) {
+			await mkdir(clientOptions.env.CODEX_HOME, { recursive: true });
 		}
-		return new Codex(options);
+		return new Codex(clientOptions);
 	}
 
 	private async getThread(options: ProviderQueryOptions): Promise<any> {
-		const client = await this.createClient();
+		const client = await this.createClient(options);
 		const threadOptions = {
 			workingDirectory: getEffectiveRoot(),
 			skipGitRepoCheck: true,

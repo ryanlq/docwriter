@@ -11,27 +11,31 @@
 		 *  dialog is open. The pill is the one thing that always polls, so it
 		 *  is the one thing that reliably notices. */
 		onAnalysisFinished?: (unresolvedCount: number) => void;
+		/** Quiet status-bar variant: no pill chrome, `Style · …` prefix, and
+		 *  hidden entirely once a style is in force. */
+		quiet?: boolean;
 	}
-	let { onOpen, refreshToken = 0, onAnalysisFinished }: Props = $props();
+	let { onOpen, refreshToken = 0, onAnalysisFinished, quiet = false }: Props = $props();
 	let summary = $state<StyleProfileSummary | null>(null);
 	let loading = $state(true);
 
 	const label = $derived.by(() => {
-		if (loading && !summary) return 'Checking style samples';
-		if (!summary || summary.status === 'empty') return 'No style samples';
-		if (summary.status === 'ready-to-analyze') return 'Analyze style samples';
-		if (summary.status === 'analyzing') return 'Analyzing style samples';
-		if (summary.status === 'stale') return 'Update style';
-		if (summary.status === 'error') return 'Analysis failed';
-		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) return 'Calibrate style';
-		if (summary.hasUnpublishedChanges) return 'Finalize style';
+		if (loading && !summary) return 'Checking…';
+		if (!summary || summary.status === 'empty') return 'No samples';
+		if (summary.status === 'ready-to-analyze') return 'Analyze';
+		if (summary.status === 'analyzing') return 'Analyzing…';
+		if (summary.status === 'stale') return 'Update';
+		if (summary.status === 'error') return 'Failed';
+		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) return 'Calibrate';
+		if (summary.hasUnpublishedChanges) return 'Finalize';
 		// Outstanding choices are the dialog's business; the pill only reports
 		// that a style is in force.
-		return 'Style uploaded';
+		return null;
 	});
 
 	const tone = $derived.by(() => {
-		if (!summary || ['empty', 'ready-to-analyze'].includes(summary.status)) return 'warning';
+		if (!summary || summary.status === 'empty') return 'warning';
+		if (summary.status === 'ready-to-analyze') return 'pending';
 		if (summary.status === 'error') return 'error';
 		if (summary.status === 'stale' || summary.status === 'needs-calibration' || summary.unresolvedCount > 0) {
 			return 'pending';
@@ -148,16 +152,26 @@
 	});
 </script>
 
-<button class="reference-pill {tone}" onclick={onOpen} use:tooltip={hint}>
-	{#if tone === 'working'}
-		<LoaderCircle size={12} class="pill-spinner" />
-	{:else if tone === 'warning' || tone === 'error'}
-		<TriangleAlert size={12} />
-	{:else}
-		<BookOpen size={12} />
-	{/if}
-	<span class="pill-label">{label}</span>
-</button>
+{#if label}
+	<button
+		class="reference-pill {tone}"
+		class:quiet
+		onclick={onOpen}
+		use:tooltip={hint}
+		aria-label={quiet ? `Writing style: ${label}` : undefined}
+	>
+		{#if tone === 'working'}
+			<LoaderCircle size={12} class="pill-spinner" />
+		{:else if quiet}
+			<span class="style-dot {tone}" aria-hidden="true"></span>
+		{:else if tone === 'warning' || tone === 'error'}
+			<TriangleAlert size={12} />
+		{:else}
+			<BookOpen size={12} />
+		{/if}
+		<span class="pill-label">{quiet ? `Style · ${label}` : label}</span>
+	</button>
+{/if}
 
 <style>
 	/* Same shell as ModelPicker's .pill so the header reads as one row of
@@ -232,6 +246,53 @@
 	}
 	.reference-pill.active :global(svg) {
 		color: var(--diff-added-color);
+	}
+	/* Status-bar variant: no pill chrome. Only the dot carries state; the
+	 * text stays quiet so the footer does not read as a row of buttons. */
+	.reference-pill.quiet {
+		padding: 0 2px;
+		border-color: transparent;
+		background: none;
+		font-size: 11.5px;
+		color: var(--text-faint);
+		border-radius: 4px;
+		max-width: none;
+	}
+	.reference-pill.quiet:hover {
+		background: var(--bg-hover);
+		color: var(--text);
+		border-color: transparent;
+	}
+	.reference-pill.quiet.warning,
+	.reference-pill.quiet.error,
+	.reference-pill.quiet.pending {
+		background: none;
+		font-weight: 400;
+	}
+	.reference-pill.quiet.error {
+		color: var(--diff-removed-color);
+	}
+	.reference-pill.quiet.pending {
+		color: var(--text-secondary);
+	}
+	.style-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		flex-shrink: 0;
+		background: var(--border);
+	}
+	.style-dot.warning {
+		background: var(--text-faint);
+	}
+	.style-dot.pending {
+		background: #d89614;
+	}
+	.style-dot.error {
+		background: var(--diff-removed-color);
+	}
+	.style-dot.working {
+		background: var(--accent);
 	}
 	.reference-pill :global(.pill-spinner) {
 		flex-shrink: 0;

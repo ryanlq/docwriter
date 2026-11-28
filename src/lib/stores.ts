@@ -431,6 +431,21 @@ export function setSelectedProvider(id: string) {
 	});
 }
 
+/** Set the legacy runtime + model pair without triggering a model reload.
+ * Used when an AI route (connection + runtime) becomes active: the route's
+ * configured model is authoritative. */
+export function setProviderAndModel(providerId: string, modelId: string) {
+	if (!AVAILABLE_PROVIDERS.some((p) => p.id === providerId)) return;
+	if (!modelId.trim()) return;
+	if (providerId === 'claude' && isHiddenClaudeModel(modelId)) return;
+	selectedProvider.set(providerId);
+	selectedModel.set(modelId);
+	if (typeof window !== 'undefined') {
+		window.localStorage.setItem(SELECTED_PROVIDER_KEY, providerId);
+		persistProviderModel(providerId, modelId);
+	}
+}
+
 function selectModelForProvider(provider: string) {
 	const preferred = selectedModelsByProvider[provider];
 	if (

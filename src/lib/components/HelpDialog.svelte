@@ -17,6 +17,8 @@
 		{ keys: modEnterLabel, action: 'Send a message / wake the agent' },
 		{ keys: `${mod}+O`, action: 'Open a file into the workspace' },
 		{ keys: `${mod}+S`, action: 'Download the active file' },
+		{ keys: `${mod}+=`, action: 'Larger editor text' },
+		{ keys: `${mod}+-`, action: 'Smaller editor text' },
 		{ keys: `${mod}+/`, action: 'Toggle a source comment (code / LaTeX tabs)' },
 		{ keys: `${mod}+B`, action: 'Bold — wraps the selection in **' },
 		{ keys: `${mod}+I`, action: 'Italic — wraps the selection in _' },
@@ -84,8 +86,9 @@
 				<section>
 					<h3>Markdown you can type</h3>
 					<p class="md-intro">
-						DocWriter stores plain text. The format bar (above the page) and these shortcuts
-						insert the Markdown syntax itself, so your file stays portable.
+						DocWriter stores plain text. Select some text and use the format buttons in the
+						feedback card (or the shortcuts below) to insert the Markdown syntax itself, so
+						your file stays portable.
 					</p>
 					<table class="md-table">
 						<tbody>

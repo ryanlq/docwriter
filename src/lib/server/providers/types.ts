@@ -71,6 +71,20 @@ export type CanUseToolFn = (
 
 // ── Query options ───────────────────────────────────────────────────────────
 
+export interface ProviderCredentials {
+	/** API key already resolved from the selected connection. Adapters should
+	 * prefer this over whatever happens to be in process.env. */
+	apiKey?: string;
+	/** OpenAI-compatible endpoint base URL (Pi only). */
+	baseURL?: string;
+	/** Model-provider family behind the route, for runtime-specific mapping. */
+	sourceProvider?: 'anthropic' | 'openai' | 'gemini' | 'compatible' | 'cursor';
+	/** Stable connection id, used to namespace a compatible Pi provider. */
+	connectionId?: string;
+	/** Human label for error messages. */
+	label?: string;
+}
+
 export interface ProviderQueryOptions {
 	prompt: string;
 	systemPrompt?: string;
@@ -87,6 +101,8 @@ export interface ProviderQueryOptions {
 	/** Expose only the provider-neutral tools passed to query(). Used by
 	 * background analysis agents that must not see workspace mutation tools. */
 	isolatedTools?: boolean;
+	/** Credentials for the selected AI connection. */
+	credentials?: ProviderCredentials;
 }
 
 // ── Provider interface ──────────────────────────────────────────────────────

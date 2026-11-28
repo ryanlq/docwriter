@@ -3,7 +3,9 @@ import type { RequestHandler } from './$types';
 import { normalize, resolve } from 'path';
 import * as Y from 'yjs';
 import { getProvider } from '$lib/server/providers';
-import type { ProviderId, ProviderEvent } from '$lib/server/providers/types';
+import type { ProviderId, ProviderEvent, ProviderCredentials } from '$lib/server/providers/types';
+import { RUNTIME_PROVIDER } from '$lib/shared/ai-config';
+import { keyForConnection, resolveRequestRoute } from '$lib/server/ai-config';
 import { buildToolDefinitions, TOOL_NAMES } from '$lib/server/providers/tool-handlers';
 import {
 	AGENT_SCRATCH_DIR,
@@ -838,7 +840,7 @@ function buildHooks(
 export const POST: RequestHandler = async ({ request }) => {
 	try {
 		const body = await request.json();
-		const { userMessage, model, warmup, tab, planMode, images, reviewerId, provider: providerIdRaw } = body as {
+		const { userMessage, model, warmup, tab, planMode, images, reviewerId, provider: providerIdRaw, connectionId, runtime: runtimeRaw } = body as {
 			userMessage?: string;
 			model?: string;
 			warmup?: boolean;
@@ -848,18 +850,54 @@ export const POST: RequestHandler = async ({ request }) => {
 			/** Reviewer agent id — runs a critique pass on the active tab
 			 * instead of an ordinary render. */
 			reviewerId?: string;
+			/** Agent runtime id (claude-code, codex, pi, cursor). */
 			provider?: string;
+			/** Selected provider connection. */
+			connectionId?: string;
+			/** Agent runtime id for that connection (claude-code, codex, pi, cursor). */
+			runtime?: string;
 		};
-		const providerId = (providerIdRaw || 'claude') as ProviderId;
+		const requestedConnectionId =
+			typeof connectionId === 'string' && connectionId.trim() ? connectionId.trim() : null;
+		const routeSelection = requestedConnectionId
+			? resolveRequestRoute(requestedConnectionId, runtimeRaw ?? providerIdRaw)
+			: null;
+		if (requestedConnectionId && !routeSelection) {
+			throw error(400, 'That AI connection or route no longer exists. Re-select it in Settings → AI providers.');
+		}
+		if (routeSelection && !routeSelection.health.usable) {
+			throw error(
+				400,
+				`${routeSelection.connection.label} is not connected. Add its key${routeSelection.connection.auth.kind === 'login' ? ' or sign in' : ''} in Settings → AI providers.`
+			);
+		}
+		const providerId: ProviderId = routeSelection
+			? RUNTIME_PROVIDER[routeSelection.route.runtime]
+			: ((providerIdRaw || 'claude') as ProviderId);
+		const credentials: ProviderCredentials | undefined = routeSelection
+			? {
+					apiKey: keyForConnection(routeSelection.connection),
+					baseURL: routeSelection.connection.auth.baseURL,
+					sourceProvider: routeSelection.connection.type,
+					connectionId: routeSelection.connection.id,
+					label: routeSelection.connection.label
+				}
+			: undefined;
+		const configuredModel = routeSelection?.route.model?.trim() || null;
 		// Switching providers invalidates the persisted session id: each
 		// provider mints ids in its own format (Claude wants a UUID, OpenAI
 		// uses `openai-…`, etc.) and can't resume another's. Clear it so the
 		// new provider starts a fresh session instead of trying to --resume a
-		// foreign id (which errors).
-		const prevProvider = kvGet('provider');
-		if (prevProvider && prevProvider !== providerId) {
+		// foreign id (which errors). Two Pi connections also count as a route
+		// change even though the adapter id is the same.
+		const routeIdentity = routeSelection
+			? `${routeSelection.connection.id}:${routeSelection.route.runtime}`
+			: providerId;
+		const prevRoute = kvGet('ai_route') || kvGet('provider');
+		if (prevRoute && prevRoute !== routeIdentity) {
 			setSessionId('');
 		}
+		kvSet('ai_route', routeIdentity);
 		kvSet('provider', providerId);
 
 		const allTabIds = getTabsState().order;
@@ -976,7 +1014,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
 				try {
 					const resolvedModel =
-						model || process.env.DOCWRITER_DEFAULT_MODEL || undefined;
+						configuredModel || model || process.env.DOCWRITER_DEFAULT_MODEL || undefined;
 					kvSet('model', resolvedModel ?? '');
 					currentModelForTranscript = resolvedModel ?? '';
 
@@ -1113,7 +1151,8 @@ export const POST: RequestHandler = async ({ request }) => {
 							// Critique passes read the whole draft and judge it;
 							// give them more thinking room than routine edits.
 							effort: critiqueReviewer ? 'medium' : 'low',
-							hooks
+							hooks,
+							credentials
 						}, tools)) {
 							// Track mutation tool usage
 							if (event.type === 'tool_call_start' && mutationToolNames.has(event.tool_name)) {

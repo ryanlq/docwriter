@@ -15,8 +15,10 @@
 		activeTabPath: string | null;
 		onOpenSplit?: (path: string) => void;
 		splitOpen?: boolean;
+		/** Icon-only variant for the compact header. */
+		compact?: boolean;
 	}
-	let { activeTabPath, onOpenSplit, splitOpen = false }: Props = $props();
+	let { activeTabPath, onOpenSplit, splitOpen = false, compact = false }: Props = $props();
 
 	let outputPath = $state<string | null>(null);
 
@@ -73,9 +75,9 @@
 
 {#if outputPath}
 	<div class="preview-control" class:with-split={!!onOpenSplit}>
-		<button class="preview-btn" onclick={openPreview} title={`Open preview window: ${outputPath.split('/').pop()}`}>
+		<button class="preview-btn" class:icon-only={compact} onclick={openPreview} title={`Open preview window: ${outputPath.split('/').pop()}`} aria-label="Open preview window">
 			<ExternalLink size={12} />
-			<span>Preview window</span>
+			{#if !compact}<span>Preview window</span>{/if}
 		</button>
 		{#if onOpenSplit}
 			<button

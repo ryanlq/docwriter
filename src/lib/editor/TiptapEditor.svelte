@@ -23,7 +23,7 @@
 	import { handleEditorPaste, handleEditorDrop } from './media-paste';
 	import FindBar from '$lib/components/FindBar.svelte';
 	import CommentGutter from '$lib/components/CommentGutter.svelte';
-	import { Crosshair, Lock, Unlock } from 'lucide-svelte';
+	import { Crosshair, Lock, Unlock, Bold, Italic, Code, Heading1, Heading2, Quote, List, ListOrdered } from 'lucide-svelte';
 	import { FreezeOverlay, setFreezeOverlayState } from './freeze-overlay';
 	import { makeFreezeRuleText, freezeQuoteFromRule, isFreezeRule } from '$lib/freeze';
 	import type { Rule } from '$lib/types';
@@ -1734,7 +1734,59 @@
 			style:top="{feedbackPopup.y}px"
 			bind:this={feedbackPopupEl}
 			role="toolbar"
+			aria-label="Format selection and give feedback"
 		>
+			<div class="feedback-format-row" role="group" aria-label="Markdown formatting">
+				{#each [
+					{ kind: 'bold' as const, label: 'Bold', hint: 'Bold — wraps the selection in **', Icon: Bold },
+					{ kind: 'italic' as const, label: 'Italic', hint: 'Italic — wraps the selection in _', Icon: Italic },
+					{ kind: 'code' as const, label: 'Inline code', hint: 'Inline code — wraps the selection in backticks', Icon: Code }
+				] as item}
+					<button
+						class="format-chip"
+						type="button"
+						title={item.hint}
+						aria-label={item.label}
+						onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+						onclick={() => applyMarkdownFormat(item.kind)}
+					>
+						<item.Icon size={13} />
+					</button>
+				{/each}
+				<span class="format-chip-sep" aria-hidden="true"></span>
+				{#each [
+					{ kind: 'h1' as const, label: 'Heading 1', hint: 'Heading 1 — toggles a # prefix', Icon: Heading1 },
+					{ kind: 'h2' as const, label: 'Heading 2', hint: 'Heading 2 — toggles a ## prefix', Icon: Heading2 }
+				] as item}
+					<button
+						class="format-chip"
+						type="button"
+						title={item.hint}
+						aria-label={item.label}
+						onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+						onclick={() => applyMarkdownFormat(item.kind)}
+					>
+						<item.Icon size={13} />
+					</button>
+				{/each}
+				<span class="format-chip-sep" aria-hidden="true"></span>
+				{#each [
+					{ kind: 'quote' as const, label: 'Block quote', hint: 'Block quote — toggles a > prefix', Icon: Quote },
+					{ kind: 'bullet' as const, label: 'Bullet list', hint: 'Bullet list — toggles a - prefix', Icon: List },
+					{ kind: 'ordered' as const, label: 'Numbered list', hint: 'Numbered list — toggles a 1. prefix', Icon: ListOrdered }
+				] as item}
+					<button
+						class="format-chip"
+						type="button"
+						title={item.hint}
+						aria-label={item.label}
+						onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+						onclick={() => applyMarkdownFormat(item.kind)}
+					>
+						<item.Icon size={13} />
+					</button>
+				{/each}
+			</div>
 			<div class="feedback-quote">
 				"{feedbackPopup.text.slice(0, 200)}{feedbackPopup.text.length > 200 ? '…' : ''}"
 			</div>
@@ -2262,6 +2314,42 @@
 	}
 	.feedback-popup.flip-below {
 		transform: translate(-50%, 0);
+	}
+	/* Formatting lives with the selection instead of in a permanent bar.
+	 * The schema is plain text, so these insert Markdown delimiters. */
+	.feedback-format-row {
+		display: flex;
+		align-items: center;
+		gap: 1px;
+		margin: -2px -2px 6px;
+		padding-bottom: 6px;
+		border-bottom: 1px solid var(--border-light);
+	}
+	.format-chip {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 25px;
+		height: 24px;
+		padding: 0;
+		border: none;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--text-secondary);
+		cursor: pointer;
+	}
+	.format-chip:hover {
+		background: var(--bg-hover);
+		color: var(--text);
+	}
+	.format-chip:active {
+		background: var(--bg-surface);
+	}
+	.format-chip-sep {
+		width: 1px;
+		height: 14px;
+		margin: 0 3px;
+		background: var(--border-light);
 	}
 	.feedback-quote {
 		font-size: 12px;

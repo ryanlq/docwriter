@@ -151,7 +151,7 @@ export function loadGlobalKeys(): void {
 }
 
 /** True if the Codex CLI has a usable ChatGPT login on disk. */
-function hasCodexLogin(): boolean {
+export function hasCodexLogin(): boolean {
 	try {
 		const auth = JSON.parse(readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf8'));
 		return auth?.auth_mode === 'chatgpt' && !!auth?.tokens?.access_token;
@@ -161,7 +161,7 @@ function hasCodexLogin(): boolean {
 }
 
 /** True if `claude login` credentials are present. */
-function hasClaudeLogin(): boolean {
+export function hasClaudeLogin(): boolean {
 	if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return true;
 	// Linux / older installs store a credentials file.
 	if (existsSync(join(homedir(), '.claude', '.credentials.json'))) return true;

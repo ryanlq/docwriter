@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { X, FileCode } from 'lucide-svelte';
+	import { X, FileCode, Plus } from 'lucide-svelte';
 	import { tabs, activeTab } from '$lib/stores';
 	import { showConfirm } from '$lib/dialogs';
 
@@ -22,9 +22,19 @@
 		 * external delete). The tab stays — content is safe in the CRDT log
 		 * and restores on next load — and gets a warning badge. */
 		missingTabs?: Set<string>;
+		/** `+` at the end of the tab strip: create a new file in the tree. */
+		onNewFile?: () => void;
 	}
-	let { onSwitch, onClose, onDelete, onRename, pendingTabs, onDropFile, missingTabs }: Props =
-		$props();
+	let {
+		onSwitch,
+		onClose,
+		onDelete,
+		onRename,
+		pendingTabs,
+		onDropFile,
+		missingTabs,
+		onNewFile
+	}: Props = $props();
 
 	let isDragOver = $state(false);
 
@@ -258,6 +268,11 @@
 			</button>
 		</div>
 	{/each}
+	{#if onNewFile}
+		<button class="tab-add" title="New file" aria-label="New file" onclick={() => onNewFile?.()}>
+			<Plus size={14} />
+		</button>
+	{/if}
 </div>
 
 {#if menu}
@@ -288,35 +303,40 @@
 	.tab-bar {
 		position: relative;
 		display: flex;
-		align-items: flex-end;
-		gap: 2px;
+		align-items: center;
+		gap: 3px;
 		padding: 0;
-		/* Sits on the app canvas; the active tab is a white page-tab that
-		 * connects to the document sheet directly below it. */
+		/* The tab strip is a track inside the single app header now; it
+		 * scrolls on its own instead of claiming a second row. */
 		background: transparent;
 		overflow-x: auto;
 		overflow-y: hidden;
-		scrollbar-width: thin;
-		min-height: 30px;
-		flex-shrink: 0;
+		scrollbar-width: none;
+		min-height: 0;
+		height: 100%;
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 100%;
+	}
+	.tab-bar::-webkit-scrollbar {
+		display: none;
 	}
 	.tab {
 		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		padding: 6px 10px 7px;
+		height: 28px;
+		padding: 0 8px;
 		background: transparent;
 		border: 1px solid transparent;
-		border-top-left-radius: 7px;
-		border-top-right-radius: 7px;
-		margin-bottom: -1px; /* overlap the bar's bottom border */
+		border-radius: 7px;
 		cursor: pointer;
 		font-size: 12px;
 		color: var(--text-muted);
 		font-family: inherit;
 		white-space: nowrap;
-		max-width: 200px;
+		max-width: 180px;
 		transition: background 0.12s, color 0.12s, border-color 0.12s;
 	}
 	.tab:hover {
@@ -324,17 +344,33 @@
 		color: var(--text-secondary);
 	}
 	.tab.active {
-		background: var(--bg);
+		background: var(--bg-elevated);
 		color: var(--text);
 		border-color: var(--border-light);
-		border-bottom-color: var(--bg); /* connects into the page sheet below */
 		font-weight: 500;
-		box-shadow: 0 -1px 3px rgba(0, 0, 0, 0.04);
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 	}
 	.tab-name {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.tab-add {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 auto;
+		width: 26px;
+		height: 26px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--text-faint);
+		cursor: pointer;
+	}
+	.tab-add:hover {
+		background: var(--bg-hover);
+		color: var(--text);
 	}
 	.tab-close {
 		display: flex;

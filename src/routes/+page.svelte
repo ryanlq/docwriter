@@ -4,7 +4,7 @@
 	import { get } from 'svelte/store';
 	import type * as Y from 'yjs';
 	import MenuBar, { type MenuSpec } from '$lib/components/MenuBar.svelte';
-	import ModelPicker from '$lib/components/ModelPicker.svelte';
+	import AiControl from '$lib/components/AiControl.svelte';
 	import ReferenceStatusPill from '$lib/components/ReferenceStatusPill.svelte';
 	import OutlinePane from '$lib/components/OutlinePane.svelte';
 	import FileTree from '$lib/components/FileTree.svelte';
@@ -14,33 +14,31 @@
 	import AgentDockShell from '$lib/components/AgentDockShell.svelte';
 	import ToastStack from '$lib/components/ToastStack.svelte';
 	import { pushToast, dismissToast, toastQueue, type ToastSpec } from '$lib/toasts';
-	import RulesPanel from '$lib/components/RulesPanel.svelte';
 	import RulesPillBar from '$lib/components/RulesPillBar.svelte';
 	import PanelResizer from '$lib/components/PanelResizer.svelte';
 	import HorizontalPanelResizer from '$lib/components/HorizontalPanelResizer.svelte';
 	import AgentDock from '$lib/components/AgentDock.svelte';
 	import AgentModal from '$lib/components/AgentModal.svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
-	import AgentSettingsPanel from '$lib/components/AgentSettingsPanel.svelte';
-	import AudiencePanel from '$lib/components/AudiencePanel.svelte';
-	import HooksPanel from '$lib/components/HooksPanel.svelte';
-	import SkillsPanel from '$lib/components/SkillsPanel.svelte';
-	import ApiKeysPanel from '$lib/components/ApiKeysPanel.svelte';
-	import AuthSetupDialog from '$lib/components/AuthSetupDialog.svelte';
+	import SettingsDialog, { type SettingsSection } from '$lib/components/SettingsDialog.svelte';
 	import CustomModelDialog from '$lib/components/CustomModelDialog.svelte';
+	import {
+		activateRoute,
+		aiConfig,
+		aiConfigHealth,
+		aiConfigLoaded,
+		loadAiConfig,
+		requestAddProvider
+	} from '$lib/ai-config-store';
+	import {
+		PROVIDER_TYPE_META,
+		activeRoute,
+		parseRouteKey,
+		routeKey,
+		routeLabel
+	} from '$lib/shared/ai-config';
 	import SessionBrowser from '$lib/components/SessionBrowser.svelte';
 	import HelpDialog from '$lib/components/HelpDialog.svelte';
-	import {
-		Bold,
-		Italic,
-		Code,
-		Heading1,
-		Heading2,
-		Quote,
-		List,
-		ListOrdered,
-		BookOpen
-	} from 'lucide-svelte';
 	import { themes, applyTheme } from '$lib/themes';
 	import { proposalFingerprints, summarizeThreadMarks, type ThreadMarkSummary } from '$lib/shared/proposals';
 	import {
@@ -126,7 +124,6 @@
 		editorFontScale,
 		editorSoftWrap,
 		editorLineNumbers,
-		historyVerbosity,
 		showFilesPane,
 		showSidebar,
 		agentSettings,
@@ -149,13 +146,13 @@
 	} from '$lib/stores';
 	import ReviewerEditorDialog from '$lib/components/ReviewerEditorDialog.svelte';
 	import FeedbackImportDialog from '$lib/components/FeedbackImportDialog.svelte';
-	import ReviewerMascot from '$lib/components/ReviewerMascot.svelte';
 	import { BUILTIN_REVIEWERS, type Reviewer } from '$lib/shared/reviewers';
 	import { buildFeedbackImportMessage, buildRawFeedbackMessage } from '$lib/shared/feedback-import';
 	import type { ImportedComment } from '$lib/types';
 	import TabBar from '$lib/components/TabBar.svelte';
-	import AiProvenanceToggle from '$lib/components/AiProvenanceToggle.svelte';
 	import PreviewButton from '$lib/components/PreviewButton.svelte';
+	import { Settings as SettingsIcon, Files as FilesIcon, PanelLeftOpen, PanelLeftClose } from 'lucide-svelte';
+	import { stepFontScale } from '$lib/font-presets';
 	import type { AgentSettings, CommentThread, HistoryEntry, ImageAttachment, ProposedRule, ProposedHook, Rule } from '$lib/types';
 
 	type AgentSettingsChange =
@@ -185,21 +182,8 @@
 		focusEditor: (opts?: { scrollIntoView?: boolean }) => void;
 		flashAcceptedRange: (text: string) => void;
 		markThreadAwaiting: (threadId: string) => void;
-		/** Insert Markdown syntax around the selection or at the line start.
-		 *  The editor schema is plain text, so "bold" is literal **text**. */
-		applyMarkdownFormat: (kind: MarkdownFormat) => void;
 		getMetrics: () => { words: number; chars: number };
 	};
-
-	type MarkdownFormat =
-		| 'bold'
-		| 'italic'
-		| 'code'
-		| 'h1'
-		| 'h2'
-		| 'quote'
-		| 'bullet'
-		| 'ordered';
 
 	let rendering = $state(false);
 	isRendering.subscribe((v) => (rendering = v));
@@ -403,20 +387,6 @@
 			saveStateTimer = undefined;
 			saveState = 'saved';
 		}, 1200);
-	}
-
-	function formatFromToolbar(kind: MarkdownFormat) {
-		editorRef?.applyMarkdownFormat(kind);
-	}
-
-	/** Keep the editor's selection (and focus) while a toolbar button is
-	 *  pressed — a plain click would blur the editor and collapse it. Stop
-	 *  propagation too: the editor's window-level outside-mousedown handler
-	 *  would otherwise close the feedback popup and collapse the very
-	 *  selection the format button is about to wrap. */
-	function preventMousedown(event: MouseEvent) {
-		event.preventDefault();
-		event.stopPropagation();
 	}
 
 	// FileTree instance handle. Used to nudge the sidebar to re-fetch when
@@ -874,6 +844,14 @@ When you're done, delete this file from the Files pane.
 		} else if (key === 'o') {
 			e.preventDefault();
 			openFilePicker();
+		} else if (key === '=' || key === '+') {
+			// Font size lives in Settings now; keep the reading adjustment one
+			// keystroke away (view menu no longer exists).
+			e.preventDefault();
+			editorFontScale.set(stepFontScale(get(editorFontScale), 1));
+		} else if (key === '-') {
+			e.preventDefault();
+			editorFontScale.set(stepFontScale(get(editorFontScale), -1));
 		}
 	}
 
@@ -885,6 +863,18 @@ When you're done, delete this file from the Files pane.
 		// Just drop the tab from the registry. File stays on disk; the
 		// user can reopen it from the FileTree later.
 		await removeTab(id, /* deleteFile */ false);
+	}
+
+	/** File → Close all tabs. Files stay on disk. */
+	async function closeAllTabs() {
+		for (const id of [...get(tabs)]) {
+			try {
+				await removeTab(id, false);
+			} catch {
+				// Keep closing the rest; a single failed DELETE should not
+				// strand the workspace with tabs the user asked to close.
+			}
+		}
 	}
 
 	async function deleteTab(id: string) {
@@ -1266,13 +1256,13 @@ When you're done, delete this file from the Files pane.
 				'In a terminal on this computer:',
 				'1. Enter claude and wait for the session to start',
 				'2. Type /login and finish the browser sign-in',
-				'3. Retry here (Settings → API keys should show Using login; leave the Anthropic key empty)'
+				'3. Retry here (Settings → AI providers should show Using login; leave the Anthropic key empty)'
 			].join('\n');
 		}
 		if (providerId === 'codex') {
-			return 'Re-run your Codex CLI login in a terminal, or paste a key under Settings → API keys.';
+			return 'Re-run your Codex CLI login in a terminal, or paste a key under Settings → AI providers.';
 		}
-		return 'Re-authenticate this provider, then try again. See Settings → API keys.';
+		return 'Re-authenticate this provider, then try again. See Settings → AI providers.';
 	}
 
 	function isSkippableWhenQueued(trigger?: string): boolean {
@@ -1296,21 +1286,22 @@ When you're done, delete this file from the Files pane.
 		// on "agent is responding" with no error and no path to fix it.
 		// Implicit (timer) wakes stay quiet; a real Send/Wake opens the setup
 		// dialog.
-		if (authLoaded && !currentAuthConfigured) {
+		if ($aiConfigLoaded && !aiRouteConfigured) {
+			const routeName = routeEntry ? routeLabel(routeEntry.connection, routeEntry.route.runtime) : 'AI';
 			if (trigger?.trim() || reviewer) {
 				pushToast({
 					kind: 'error',
-					title: `AI is not connected (${currentAuth?.label ?? currentProvider})`,
-					body: `No API key or saved login was found.\n\n${authRecoveryHint(currentProvider)}\n\nOpen Settings → API keys to connect, then send again.`,
+					title: `AI is not connected (${routeName})`,
+					body: `No API key or saved login was found for this route.\n\n${authRecoveryHint(currentProvider)}\n\nOpen Settings → AI providers to connect, then send again.`,
 					refId: 'auth-missing:' + currentProvider
 				});
-				authSetupOpen = true;
+				openSettings('ai');
 			} else if (!authNoticeShown) {
 				authNoticeShown = true;
 				pushHistory({
 					type: 'notification',
 					timestamp: Date.now(),
-					text: `AI is not connected for ${currentAuth?.label ?? currentProvider}. Use “Set up AI” in the header to add a key or sign in; automatic checks stay paused until then.`,
+					text: `AI is not connected for ${routeName}. Use “Add provider” in AI settings to add a key or sign in; automatic checks stay paused until then.`,
 					priority: 'high'
 				});
 			}
@@ -1460,7 +1451,9 @@ When you're done, delete this file from the Files pane.
 					tab: tabId,
 					images: images.length > 0 ? images : undefined,
 					reviewerId: reviewer?.id,
-					provider
+					provider,
+					connectionId: routeEntry?.connection.id,
+					runtime: routeEntry?.route.runtime
 				}),
 				signal: currentAbort.signal
 			});
@@ -2429,15 +2422,50 @@ When you're done, delete this file from the Files pane.
 	}
 	let authProviders = $state<AuthProviderStatus[]>([]);
 	let authLoaded = $state(false);
-	let authSetupOpen = $state(false);
 	/** One quiet notice for idle auto-wakes; explicit sends open the setup
 	 * dialog instead of repeating a toast on every pause. */
 	let authNoticeShown = false;
-	/** null until the first probe: never block sends on an unknown state. */
-	let currentAuth = $derived(
-		authLoaded ? (authProviders.find((p) => p.id === currentProvider) ?? null) : null
+
+	const routeEntry = $derived(activeRoute($aiConfig));
+	const currentRouteKey = $derived(
+		routeEntry ? routeKey(routeEntry.connection.id, routeEntry.route.runtime) : null
 	);
-	let currentAuthConfigured = $derived(currentAuth ? currentAuth.usable : true);
+	const chipRoutes = $derived(
+		$aiConfig.connections.flatMap((connection) =>
+			connection.routes.map((route) => ({
+				key: routeKey(connection.id, route.runtime),
+				label: routeLabel(connection, route.runtime),
+				model: route.model,
+				configured: $aiConfigHealth[connection.id]?.usable ?? false
+			}))
+		)
+	);
+	/** null until config loads so the chip says “checking”, not “not connected”. */
+	const aiRouteConfigured = $derived.by(() => {
+		if (!$aiConfigLoaded) return null;
+		if (!routeEntry) return false;
+		return $aiConfigHealth[routeEntry.connection.id]?.usable ?? false;
+	});
+	const suggestedConnections = $derived.by(() => {
+		const connected = new Set($aiConfig.connections.map((c) => c.type));
+		const suggestions: Array<{ type: string; label: string }> = [];
+		for (const type of ['anthropic', 'openai', 'gemini', 'compatible'] as const) {
+			if (connected.has(type)) continue;
+			suggestions.push({ type, label: PROVIDER_TYPE_META[type].label });
+		}
+		return suggestions;
+	});
+
+	function selectRoute(key: string) {
+		const parsed = parseRouteKey(key);
+		if (!parsed) return;
+		void activateRoute(parsed.connectionId, parsed.runtime);
+	}
+
+	function openProviderSettings(type?: string | null) {
+		requestAddProvider(type ?? null);
+		openSettings('ai');
+	}
 
 	async function loadAuthStatus() {
 		try {
@@ -2486,30 +2514,65 @@ When you're done, delete this file from the Files pane.
 		pendingRoundCount = v.filter((m) => m.hasProposal).length;
 	});
 
-	let currentVerbosity = $state<'verbose' | 'minimal'>('verbose');
-	historyVerbosity.subscribe((v) => (currentVerbosity = v));
-
 	let countdown = $state(0);
 	submitCountdown.subscribe((v) => (countdown = v));
-
-	let fontScale = $state(1.0);
-	editorFontScale.subscribe((v) => (fontScale = v));
-
-	let softWrap = $state(false);
-	editorSoftWrap.subscribe((v) => (softWrap = v));
 
 	let lineNumbersOn = $state(false);
 	editorLineNumbers.subscribe((v) => (lineNumbersOn = v));
 
-	// Preset font sizes exposed in the View → Font size submenu. The inline
-	// keyboard path (Ctrl+/Ctrl-) still bumps by 0.1.
-	const FONT_PRESETS: Array<{ label: string; scale: number }> = [
-		{ label: 'Small (85%)', scale: 0.85 },
-		{ label: 'Default (100%)', scale: 1.0 },
-		{ label: 'Large (115%)', scale: 1.15 },
-		{ label: 'Extra large (130%)', scale: 1.3 },
-		{ label: 'Huge (150%)', scale: 1.5 }
-	];
+	// Settings is a single page now: View / Settings / Help all live inside it.
+	let settingsOpen = $state(false);
+	let settingsSection = $state<SettingsSection>('appearance');
+	let rulesOpen = $state(false);
+
+	function openSettings(section: SettingsSection = settingsSection) {
+		settingsSection = section;
+		settingsOpen = true;
+	}
+
+	// ── Header/tab alignment ─────────────────────────────────────────────
+	/** Left edge of the document's text column, in viewport px. The header
+	 * grid uses it so the first tab's label starts on the same vertical as
+	 * the body text (the whole menu/right-pill redesign rests on this).
+	 * Measured from the live editor because the paper is centered inside a
+	 * three-column grid whose widths depend on sidebar, split preview and
+	 * window size. */
+	let docTextLeft = $state(264);
+
+	function measureDocTextLeft() {
+		const el = document.querySelector<HTMLElement>(
+			'.tiptap-editor.plain-mode .tiptap-content'
+		);
+		if (!el) return;
+		const r = el.getBoundingClientRect();
+		if (r.width < 40) return;
+		const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+		docTextLeft = Math.max(72, Math.round(r.left + pad));
+	}
+
+	$effect(() => {
+		void docLoaded;
+		void activeTabFilePath;
+		void splitPreviewOpen;
+		void sidebarVisible;
+		void leftWidth;
+		void filesVisible;
+		void lineNumbersOn;
+
+		const raf = requestAnimationFrame(measureDocTextLeft);
+		const shell = document.querySelector<HTMLElement>('.source-workspace');
+		let ro: ResizeObserver | null = null;
+		if (shell && typeof ResizeObserver !== 'undefined') {
+			ro = new ResizeObserver(() => measureDocTextLeft());
+			ro.observe(shell);
+		}
+		window.addEventListener('resize', measureDocTextLeft);
+		return () => {
+			cancelAnimationFrame(raf);
+			ro?.disconnect();
+			window.removeEventListener('resize', measureDocTextLeft);
+		};
+	});
 
 	/**
 	 * Top menu bar spec. `$derived` so checkmarks track the live stores
@@ -2626,149 +2689,21 @@ When you're done, delete this file from the Files pane.
 						feedbackImportDialogOpen = true;
 					}
 				},
-				{
-					kind: 'submenu',
-					label: 'Critique pass',
-					items: [
-						...[...BUILTIN_REVIEWERS, ...$customReviewers].map((r) => ({
-							kind: 'action' as const,
-							label: r.name,
-							icon: ReviewerMascot as unknown as Component,
-							iconProps: { icon: r.icon },
-							iconColor: r.color,
-							onClick: () => runCritique(r)
-						})),
-						{ kind: 'divider' as const },
-						{
-							kind: 'action' as const,
-							label: 'New reviewer…',
-							onClick: () => {
-								reviewerDialogOpen = true;
-							}
-						}
-					]
-				},
-				{
-					kind: 'action',
-					label: 'Calibrate your style',
-					onClick: () => (styleDialogOpen = true)
-				},
-				{
-					kind: 'action',
-					label: 'Export study data',
-					onClick: () => {
-						window.location.href = '/api/style-study/export';
-					}
-				},
-				{
-					kind: 'action',
-					label: 'Sessions',
-					onClick: () => {
-						sessionsOpen = true;
-					}
-				}
-			]
-		},
-		{
-			label: 'View',
-			items: [
-				{
-					kind: 'submenu',
-					label: 'Theme',
-					items: themes.map((t) => ({
-						kind: 'action' as const,
-						label: t.label,
-						checked: themeName === t.name,
-						onClick: () => setTheme(t.name)
-					}))
-				},
-				{
-					kind: 'submenu',
-					label: 'Font size',
-					items: FONT_PRESETS.map((p) => ({
-						kind: 'action' as const,
-						label: p.label,
-						checked: Math.abs(fontScale - p.scale) < 0.01,
-						onClick: () => editorFontScale.set(p.scale)
-					}))
-				},
-				{
-					kind: 'action',
-					label: 'Wrap long lines',
-					checked: softWrap,
-					onClick: () => editorSoftWrap.update((v) => !v)
-				},
-				{
-					kind: 'action',
-					label: 'Line numbers',
-					checked: lineNumbersOn,
-					onClick: () => editorLineNumbers.update((v) => !v)
-				},
-				{
-					kind: 'submenu',
-					label: 'History detail',
-					items: [
-						{
-							kind: 'action',
-							label: 'Verbose',
-							checked: currentVerbosity === 'verbose',
-							onClick: () => historyVerbosity.set('verbose')
-						},
-						{
-							kind: 'action',
-							label: 'Minimal',
-							checked: currentVerbosity === 'minimal',
-							onClick: () => historyVerbosity.set('minimal')
-						}
-					]
-				},
-				{
-					kind: 'action',
-					label: 'Sidebar',
-					checked: sidebarVisible,
-					onClick: () => showSidebar.set(!sidebarVisible)
-				},
-				{
-					kind: 'action',
-					label: 'Files pane',
-					checked: filesVisible,
-					onClick: () => showFilesPane.set(!filesVisible)
-				}
-			]
-		},
-		{
-			label: 'Settings',
-			items: [
-				{ kind: 'panel', label: 'API keys', panelKey: 'apiKeys' },
-				{ kind: 'panel', label: 'Agent behavior', panelKey: 'agentSettings' },
-				{ kind: 'panel', label: 'Intended audience', panelKey: 'audience' },
-				{ kind: 'panel', label: 'Skills', panelKey: 'skills' },
-				{ kind: 'panel', label: 'Hooks', panelKey: 'hooks' }
-			]
-		},
-		{
-			label: 'Help',
-			items: [
+				{ kind: 'divider' as const },
 				{
 					kind: 'action' as const,
-					label: 'Help & shortcuts…',
+					label: 'Close tab',
+					disabled: !activeTabFilePath,
 					onClick: () => {
-						helpOpen = true;
+						const id = getCurrentActiveTab();
+						if (id) void closeTab(id);
 					}
 				},
 				{
 					kind: 'action' as const,
-					label: 'Documentation',
-					onClick: () => {
-						window.open('https://docs.docwriter.org/', '_blank', 'noopener');
-					}
-				},
-				{
-					kind: 'action' as const,
-					label: 'Install guide',
-					onClick: () => {
-						window.open('https://docs.docwriter.org/install', '_blank', 'noopener');
-					}
+					label: 'Close all tabs',
+					disabled: $tabs.length === 0,
+					onClick: () => void closeAllTabs()
 				}
 			]
 		}
@@ -2949,6 +2884,7 @@ When you're done, delete this file from the Files pane.
 
 	onMount(async () => {
 		void loadAuthStatus();
+		void loadAiConfig();
 		// Which folder this server is serving — shown in File → Workspace so
 		// the user can copy the path or find it on disk.
 		void fetch('/api/files')
@@ -3575,59 +3511,66 @@ When you're done, delete this file from the Files pane.
 	aria-hidden="true"
 />
 
-<div class="app">
+<div class="app" style:--doc-text-left="{docTextLeft}px">
 	<header class="header">
 		<div class="header-left">
 			<span class="logo" aria-hidden="true">
 				<img src="/docwriter-mark.svg" alt="" />
 			</span>
-			<div class="app-title">DocWriter</div>
-			<MenuBar
-				{menus}
-				panels={{
-					rules: rulesPanelSnippet,
-					agentSettings: agentSettingsSnippet,
-					audience: audiencePanelSnippet,
-					hooks: hooksPanelSnippet,
-					skills: skillsPanelSnippet,
-					apiKeys: apiKeysPanelSnippet
-				}}
+			<MenuBar {menus} />
+		</div>
+		<div class="header-tabs">
+			<TabBar
+				onSwitch={switchTab}
+				onClose={closeTab}
+				onDelete={deleteTab}
+				onRename={renameTabAction}
+				pendingTabs={mergedPendingTabs}
+				onDropFile={handleDropFiles}
+				missingTabs={missingFileTabs}
+				onNewFile={() => fileTreeRef?.newFile?.()}
 			/>
-			<ModelPicker
-				providers={AVAILABLE_PROVIDERS}
-				{currentProvider}
-				onSelectProvider={(id) => setSelectedProvider(id)}
-				models={providerModels}
-				currentModel={model}
-				onSelectModel={(id) => setSelectedModel(id)}
-				onCustomModel={() => (customModelOpen = true)}
-				providerConfigured={currentAuthConfigured}
-			/>
-			{#if authLoaded && !currentAuthConfigured}
-				<button
-					class="auth-setup-pill"
-					title={`${currentAuth?.label ?? currentProvider} has no API key or saved login. Click to connect.`}
-					onclick={() => (authSetupOpen = true)}
-				>
-					<span class="auth-setup-dot" aria-hidden="true"></span>
-					Set up AI
-				</button>
+		</div>
+		<div class="header-right">
+			{#if docLoaded && activeTabFilePath && !activeTabIsPdf}
+				<PreviewButton
+					compact
+					activeTabPath={activeTabFilePath}
+					onOpenSplit={openSplitPreview}
+					splitOpen={splitPreviewOpen}
+				/>
 			{/if}
-			<ReferenceStatusPill
-				onOpen={() => (styleDialogOpen = true)}
-				refreshToken={styleRefreshToken}
-				onAnalysisFinished={(unresolvedCount) => {
-					pushHistory({
-						type: 'notification',
-						timestamp: Date.now(),
-						text:
-							unresolvedCount > 0
-								? `Your style analysis finished. ${unresolvedCount} propositions are waiting. Open "Calibrate your style" to review them.`
-								: 'Your style analysis finished. Open "Calibrate your style" to see the new guidance.',
-						priority: 'high'
-					});
+			<RulesPillBar compact bind:open={rulesOpen} onSubmit={(trigger) => void submit(trigger)} />
+			<AiControl
+				routes={chipRoutes}
+				currentRouteKey={currentRouteKey}
+				onSelectRoute={selectRoute}
+				suggested={suggestedConnections}
+				onConnectProvider={openProviderSettings}
+				providerConfigured={aiRouteConfigured}
+				ruleCount={$rules.length}
+				criticCount={BUILTIN_REVIEWERS.length}
+				customCriticCount={$customReviewers.length}
+				reviewers={[...BUILTIN_REVIEWERS, ...$customReviewers]}
+				onCritique={runCritique}
+				onNewReviewer={() => (reviewerDialogOpen = true)}
+				onWritingRules={() => (rulesOpen = true)}
+				onCalibrateStyle={() => (styleDialogOpen = true)}
+				onSessions={() => (sessionsOpen = true)}
+				onExportStudyData={() => {
+					window.location.href = '/api/style-study/export';
 				}}
+				onAiSettings={() => openSettings('ai')}
+				onConnect={() => openSettings('ai')}
 			/>
+			<button
+				class="settings-gear"
+				title="Settings"
+				aria-label="Settings"
+				onclick={() => openSettings()}
+			>
+				<SettingsIcon size={15} />
+			</button>
 		</div>
 	</header>
 
@@ -3647,39 +3590,31 @@ When you're done, delete this file from the Files pane.
 		/>
 	{/if}
 
-	{#snippet rulesPanelSnippet()}
-		<RulesPanel onSubmit={(trigger) => void submit(trigger)} />
-	{/snippet}
-
-	{#snippet agentSettingsSnippet()}
-		<AgentSettingsPanel onSettingsChange={handleAgentSettingsChange} />
-	{/snippet}
-
-	{#snippet audiencePanelSnippet()}
-		<AudiencePanel onSave={(audience) => void handleAudienceSave(audience)} />
-	{/snippet}
-
-	{#snippet hooksPanelSnippet()}
-		<HooksPanel />
-	{/snippet}
-
-	{#snippet skillsPanelSnippet()}
-		<SkillsPanel onSubmit={(trigger) => void submit(trigger)} />
-	{/snippet}
-
-	{#snippet apiKeysPanelSnippet()}
-		<ApiKeysPanel onChanged={loadAuthStatus} />
-	{/snippet}
-
-	<div class="toolbar">
-		<span class="toolbar-label">Writing rules</span>
-		<RulesPillBar onSubmit={(trigger) => void submit(trigger)} />
-	</div>
-
 	<div class="body">
 		{#if sidebarVisible}
 		<aside class="left-pane" style:width="{leftWidth}px">
 			<div class="left-pane-inner" bind:this={leftPaneInnerEl}>
+				<div class="sidebar-header">
+					<button
+						class="sidebar-toggle"
+						class:on={filesVisible}
+						title={filesVisible ? 'Hide file list' : 'Show file list'}
+						aria-label={filesVisible ? 'Hide file list' : 'Show file list'}
+						aria-pressed={filesVisible}
+						onclick={() => showFilesPane.update((v) => !v)}
+					>
+						<FilesIcon size={14} />
+					</button>
+					<span class="sidebar-title">{filesVisible ? 'Files & outline' : 'Outline'}</span>
+					<button
+						class="sidebar-collapse"
+						title="Hide sidebar"
+						aria-label="Hide sidebar"
+						onclick={() => showSidebar.set(false)}
+					>
+						<PanelLeftClose size={14} />
+					</button>
+				</div>
 				<div class="outline-wrap">
 					<OutlinePane showOutline={true} />
 				</div>
@@ -3701,125 +3636,21 @@ When you're done, delete this file from the Files pane.
 			</div>
 		</aside>
 		<PanelResizer onResize={resizeLeft} />
+		{:else}
+		<div class="sidebar-rail">
+			<button
+				class="rail-btn"
+				title="Show sidebar"
+				aria-label="Show sidebar"
+				onclick={() => showSidebar.set(true)}
+			>
+				<PanelLeftOpen size={14} />
+			</button>
+		</div>
 		{/if}
 		<main class="center-pane">
 			<div class="source-preview-layout" class:split-preview-open={splitPreviewOpen} bind:this={splitLayoutEl}>
 				<section class="source-workspace" class:line-numbers-off={!lineNumbersOn} aria-label="Source editor">
-					<!-- Align the tab strip over the page column (same geometry as
-					     `.plain-editor-shell`) so the active tab sits on the page. -->
-					<div class="tab-align">
-						<div class="tab-slot">
-							<TabBar
-								onSwitch={switchTab}
-								onClose={closeTab}
-								onDelete={deleteTab}
-								onRename={renameTabAction}
-								pendingTabs={mergedPendingTabs}
-								onDropFile={handleDropFiles}
-								missingTabs={missingFileTabs}
-							/>
-						</div>
-						{#if docLoaded && activeTabFilePath && !activeTabIsPdf}
-							<div class="tab-chrome">
-								<AiProvenanceToggle />
-								<PreviewButton
-									activeTabPath={activeTabFilePath}
-									onOpenSplit={openSplitPreview}
-									splitOpen={splitPreviewOpen}
-								/>
-							</div>
-						{/if}
-					</div>
-					{#if docLoaded && activeTabFilePath && !activeTabIsPdf}
-						<!-- The editor schema is plain text, so every control inserts
-						     literal Markdown syntax instead of styling nodes. -->
-						<div class="format-bar" role="toolbar" aria-label="Markdown formatting">
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('bold')}
-								title="Bold — wraps the selection in **"
-								aria-label="Bold"
-							>
-								<Bold size={14} />
-							</button>
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('italic')}
-								title="Italic — wraps the selection in _"
-								aria-label="Italic"
-							>
-								<Italic size={14} />
-							</button>
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('code')}
-								title="Inline code — wraps the selection in backticks"
-								aria-label="Inline code"
-							>
-								<Code size={14} />
-							</button>
-							<span class="format-sep" aria-hidden="true"></span>
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('h1')}
-								title="Heading 1 — toggles a # prefix"
-								aria-label="Heading 1"
-							>
-								<Heading1 size={14} />
-							</button>
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('h2')}
-								title="Heading 2 — toggles a ## prefix"
-								aria-label="Heading 2"
-							>
-								<Heading2 size={14} />
-							</button>
-							<span class="format-sep" aria-hidden="true"></span>
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('quote')}
-								title="Block quote — toggles a > prefix"
-								aria-label="Block quote"
-							>
-								<Quote size={14} />
-							</button>
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('bullet')}
-								title="Bullet list — toggles a - prefix"
-								aria-label="Bullet list"
-							>
-								<List size={14} />
-							</button>
-							<button
-								class="format-btn"
-								onmousedown={preventMousedown}
-								onclick={() => formatFromToolbar('ordered')}
-								title="Numbered list — toggles a 1. prefix"
-								aria-label="Numbered list"
-							>
-								<ListOrdered size={14} />
-							</button>
-							<span class="format-spacer"></span>
-							<button
-								class="format-btn format-help"
-								onmousedown={preventMousedown}
-								onclick={() => (helpOpen = true)}
-								title="Open the Markdown cheat sheet"
-							>
-								<BookOpen size={13} />
-								<span>Markdown</span>
-							</button>
-						</div>
-					{/if}
 					{#if docLoaded && activeTabFilePath}
 						{#key activeTabFilePath}
 						<AgentModal
@@ -3877,10 +3708,10 @@ When you're done, delete this file from the Files pane.
 								<li>Select text to leave a comment, or press the Agent pill to review.</li>
 								<li>Use File → Download current file for a plain-text copy.</li>
 							</ol>
-							{#if authLoaded && !currentAuthConfigured}
+							{#if $aiConfigLoaded && !aiRouteConfigured}
 								<div class="empty-editor-note">
 									AI is not connected yet, so the agent stays idle.
-									<button class="empty-editor-link" onclick={() => (authSetupOpen = true)}>
+									<button class="empty-editor-link" onclick={() => openSettings('ai')}>
 										Set up AI
 									</button>
 								</div>
@@ -3909,6 +3740,24 @@ When you're done, delete this file from the Files pane.
 								<span class="status-sep" aria-hidden="true">·</span>
 								<span class="status-item">{editorChars.toLocaleString()} chars</span>
 							{/if}
+							<span class="status-style">
+								<ReferenceStatusPill
+									quiet
+									onOpen={() => (styleDialogOpen = true)}
+									refreshToken={styleRefreshToken}
+									onAnalysisFinished={(unresolvedCount) => {
+										pushHistory({
+											type: 'notification',
+											timestamp: Date.now(),
+											text:
+												unresolvedCount > 0
+													? `Your style analysis finished. ${unresolvedCount} propositions are waiting. Open "Calibrate your style" to review them.`
+													: 'Your style analysis finished. Open "Calibrate your style" to see the new guidance.',
+											priority: 'high'
+										});
+									}}
+								/>
+							</span>
 						</div>
 					{/if}
 				</section>
@@ -3939,8 +3788,8 @@ When you're done, delete this file from the Files pane.
 		onCancelQueued={cancelQueued}
 		onToggleMuted={toggleMuted}
 		onTogglePaused={togglePaused}
-		authConfigured={currentAuthConfigured}
-		onSetupAuth={() => (authSetupOpen = true)}
+		authConfigured={aiRouteConfigured !== false}
+		onSetupAuth={() => openSettings('ai')}
 	>
 		{#snippet dock()}
 			<AgentDock onSendMessage={(msg, opts) => void submit(msg, opts)} />
@@ -3962,13 +3811,19 @@ When you're done, delete this file from the Files pane.
 
 <Dialog />
 
-<HelpDialog open={helpOpen} onClose={() => (helpOpen = false)} />
-
-<AuthSetupDialog
-	open={authSetupOpen}
-	onClose={() => (authSetupOpen = false)}
-	onChanged={loadAuthStatus}
+<SettingsDialog
+	bind:open={settingsOpen}
+	bind:section={settingsSection}
+	onClose={() => (settingsOpen = false)}
+	onTheme={setTheme}
+	onOpenHelp={() => (helpOpen = true)}
+	onSubmitTrigger={(trigger) => void submit(trigger)}
+	onAgentSettingsChange={handleAgentSettingsChange}
+	onAudienceSave={(audience) => void handleAudienceSave(audience)}
+	onApiKeysChanged={loadAuthStatus}
 />
+
+<HelpDialog open={helpOpen} onClose={() => (helpOpen = false)} />
 
 {#if sessionsOpen}
 	<SessionBrowser
@@ -4049,30 +3904,35 @@ When you're done, delete this file from the Files pane.
 		font-family: var(--font-sans);
 	}
 	.header {
-		display: flex;
+		/* Three-zone grid: brand + File menu | tab strip | actions.
+		 * Column 1 is sized from the live document-text position so the
+		 * first tab's label (8 padding + 11 icon + 6 gap = 25px into the
+		 * track, plus the 10px grid gap between columns) lands exactly on
+		 * the body text's left edge. 48 = 12 header padding + 10 gap + 26
+		 * (the label's offset inside the tab, rounded). */
+		display: grid;
+		grid-template-columns:
+			minmax(84px, max(84px, calc(var(--doc-text-left, 264px) - 48px)))
+			minmax(0, 1fr)
+			auto;
 		align-items: center;
-		justify-content: space-between;
-		padding: 10px 16px;
+		gap: 10px;
+		padding: 9px 12px;
 		border-bottom: 1px solid var(--border-light);
 		background: var(--header-bg);
 		/* Header controls have a natural minimum width; without these the
 		 * whole documentElement grew to ~810px and a 530px window scrolled
 		 * sideways with the right-hand controls cut off. */
 		min-width: 0;
-		gap: 8px;
+		min-height: 46px;
+		box-sizing: border-box;
 	}
 	.header-left {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		flex: 1;
+		flex: 0 1 auto;
 		min-width: 0;
-		overflow-x: auto;
-		overflow-y: hidden;
-		scrollbar-width: none;
-	}
-	.header-left::-webkit-scrollbar {
-		display: none;
 	}
 	/* Keep every control at its natural size; the row scrolls instead of
 	 * squashing icons into unreadable stubs. */
@@ -4091,60 +3951,45 @@ When you're done, delete this file from the Files pane.
 		height: 22px;
 		display: block;
 	}
-	.app-title {
-		font-size: 15px;
-		font-weight: 600;
-		letter-spacing: -0.2px;
-		color: var(--text);
+	/* Document tabs live in the one header row; scroll inside their track
+	 * rather than widening the whole bar. */
+	.header-tabs {
+		display: flex;
+		align-items: stretch;
+		justify-content: flex-start;
+		min-width: 0;
+		height: 100%;
+		min-height: 0;
+		overflow: hidden;
 	}
-	.auth-setup-pill {
-		display: inline-flex;
+	.header-right {
+		display: flex;
 		align-items: center;
+		justify-content: flex-end;
+		justify-self: end;
 		gap: 6px;
-		height: 26px;
-		padding: 0 10px;
-		border: 1px solid color-mix(in srgb, #d89614 50%, transparent);
-		border-radius: 999px;
-		background: color-mix(in srgb, #d89614 12%, transparent);
-		color: var(--text);
-		font-family: inherit;
-		font-size: 12px;
-		font-weight: 500;
+		min-width: 0;
+	}
+	.settings-gear {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		background: none;
+		color: var(--text-faint);
 		cursor: pointer;
-		white-space: nowrap;
+		flex-shrink: 0;
 	}
-	.auth-setup-pill:hover {
-		background: color-mix(in srgb, #d89614 20%, transparent);
-	}
-	.auth-setup-dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: #d89614;
+	.settings-gear:hover {
+		background: var(--bg-hover);
+		border-color: var(--border-light);
+		color: var(--text);
 	}
 	/* Submit button, mascot, and settings popover styles moved to
 	 * src/lib/components/AgentDock.svelte. */
-
-	.toolbar {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 4px 16px;
-		border-bottom: 1px solid var(--border-light);
-		background: var(--header-bg);
-		flex-shrink: 0;
-	}
-	/* A lone "Add rule" chip read as a leftover control; the quiet label
-	 * gives the row a subject even when no rules exist yet. */
-	.toolbar-label {
-		flex-shrink: 0;
-		font-size: 10.5px;
-		font-weight: 600;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--text-faint);
-		user-select: none;
-	}
 	.body {
 		display: flex;
 		flex: 1;
@@ -4167,6 +4012,88 @@ When you're done, delete this file from the Files pane.
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
+	}
+	/* Sidebar header: file-list toggle (View's old Show files moved here),
+	 * section label, and a collapse control. */
+	.sidebar-header {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 8px 0 10px;
+		flex: 0 0 auto;
+	}
+	.sidebar-title {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-faint);
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+	}
+	.sidebar-toggle,
+	.sidebar-collapse {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		background: none;
+		color: var(--text-faint);
+		cursor: pointer;
+		flex-shrink: 0;
+	}
+	.sidebar-toggle:hover,
+	.sidebar-collapse:hover {
+		background: var(--bg-hover);
+		color: var(--text);
+	}
+	.sidebar-toggle.on {
+		color: var(--accent);
+		background: var(--accent-bg);
+		border-color: var(--accent-light);
+	}
+	/* When the sidebar is collapsed, a 16px hover rail is all that remains;
+	 * hovering it reveals the restore button. */
+	.sidebar-rail {
+		position: relative;
+		flex: 0 0 16px;
+		width: 16px;
+		min-height: 0;
+		display: flex;
+		justify-content: center;
+		padding-top: 10px;
+	}
+	.sidebar-rail:hover {
+		background: color-mix(in srgb, var(--text) 3%, transparent);
+	}
+	.rail-btn {
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 24px;
+		padding: 0;
+		border: 0;
+		border-radius: 5px;
+		background: none;
+		color: var(--text-faint);
+		cursor: pointer;
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+	.sidebar-rail:hover .rail-btn,
+	.rail-btn:focus-visible {
+		opacity: 1;
+	}
+	.rail-btn:hover {
+		background: var(--bg-hover);
+		color: var(--text);
 	}
 	.outline-wrap {
 		flex: 1 1 auto;
@@ -4216,58 +4143,6 @@ When you're done, delete this file from the Files pane.
 		display: flex;
 		flex-direction: column;
 	}
-	/* Markdown format bar: compact row of glyph buttons under the tab strip.
-	 * Buttons keep the editor from losing focus on mousedown (preventMousedown),
-	 * so a click formats the current selection instead of collapsing it. */
-	.format-bar {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		padding: 3px 12px;
-		border-bottom: 1px solid var(--border-light);
-		background: var(--header-bg);
-		flex-shrink: 0;
-	}
-	.format-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 26px;
-		height: 26px;
-		padding: 0;
-		border: 1px solid transparent;
-		border-radius: 5px;
-		background: transparent;
-		color: var(--text-secondary);
-		cursor: pointer;
-	}
-	.format-btn:hover {
-		background: var(--bg-hover);
-		color: var(--text);
-	}
-	.format-btn:active {
-		background: var(--bg-surface);
-	}
-	.format-sep {
-		width: 1px;
-		height: 16px;
-		margin: 0 4px;
-		background: var(--border-light);
-	}
-	.format-spacer {
-		flex: 1 1 auto;
-	}
-	.format-help {
-		width: auto;
-		gap: 5px;
-		padding: 0 9px;
-		font: inherit;
-		font-size: 12px;
-		color: var(--text-faint);
-	}
-	.format-help:hover {
-		color: var(--text-secondary);
-	}
 	/* Quiet status strip at the bottom of the editor column. */
 	.editor-statusbar {
 		display: flex;
@@ -4298,6 +4173,13 @@ When you're done, delete this file from the Files pane.
 	}
 	.status-dot.offline {
 		background: var(--diff-removed-color);
+	}
+	/* Writing-style status lives at the far right of the status strip now
+	 * (it used to be a pill in the header). */
+	.status-style {
+		margin-left: auto;
+		display: inline-flex;
+		align-items: center;
 	}
 	.pane-loading {
 		display: flex;
@@ -4346,45 +4228,12 @@ When you're done, delete this file from the Files pane.
 		border-left: 0;
 		box-shadow: -12px 0 28px rgba(15, 23, 42, 0.08);
 	}
-	.source-preview-layout.split-preview-open .tab-align {
-		justify-content: start;
-		padding-left: 12px;
-	}
 	.source-preview-layout.split-preview-open .source-workspace :global(.plain-editor-shell) {
 		justify-content: start;
 	}
 	.source-preview-layout.split-preview-open .source-workspace :global(.tiptap-wrapper) {
 		padding-left: 12px;
 		padding-right: 16px;
-	}
-	/* Mirrors `.plain-editor-shell`'s columns + centering + horizontal padding
-	 * so the tab strip lands directly over the page column below it. */
-	.tab-align {
-		display: grid;
-		grid-template-columns: var(--line-gutter-width, 52px) minmax(0, var(--paper-width, 720px)) var(--gutter-width, 300px);
-		gap: var(--editor-grid-gap, 18px);
-		justify-content: center;
-		/* Tight canvas margins (matches .tiptap-wrapper) — the space lives
-		 * in the comment gutter, not dead margins. */
-		padding: 10px 16px 0;
-		flex-shrink: 0;
-	}
-	.tab-slot {
-		grid-column: 2;
-		min-width: 0;
-	}
-	/* AI-text toggle + Preview sit in the gutter column of the tab row —
-	 * above the suggestions bar, never overlapping Accept all. */
-	.tab-chrome {
-		grid-column: 3;
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 6px;
-		min-width: 0;
-		/* Match the suggestion cards' / batch bar's 10px inset so the chrome's
-		 * right edge lines up with them, not 8px further out. */
-		padding-right: 10px;
 	}
 	.empty-editor-state {
 		flex: 1;
@@ -4507,16 +4356,59 @@ When you're done, delete this file from the Files pane.
 			--gutter-width: 0px;
 		}
 	}
-	/* Phone / half-screen widths: the wordmark and reference pill are the
-	 * first things to go; the rest of the header scrolls horizontally. */
+	/* Header decluttering, lowest-value controls go first so the bar never
+	 * overlaps. Tabs keep their doc-text alignment until the window gets
+	 * genuinely tight; past that the left column goes fixed so the tab
+	 * strip still has room. */
+	@media (max-width: 1240px) {
+		.header-right :global(.ai-chip) {
+			max-width: 168px;
+		}
+	}
+	@media (max-width: 1120px) {
+		.header-right :global(.preview-control) {
+			display: none;
+		}
+		.header-right :global(.ai-chip) {
+			max-width: 150px;
+		}
+	}
+	@media (max-width: 980px) {
+		.header-right :global(.rules-compact-btn) {
+			display: none;
+		}
+		.header-right :global(.ai-chip) {
+			max-width: 132px;
+		}
+	}
+	@media (max-width: 700px) {
+		.header {
+			grid-template-columns: 84px minmax(0, 1fr) auto;
+		}
+	}
+	/* Phone / half-screen widths: the AI chip label is the first thing to
+	 * go (dot + caret stay), then the header scrolls as a last resort. */
+	@media (max-width: 800px) {
+		.header-right :global(.chip-label) {
+			display: none;
+		}
+		.header-right :global(.ai-chip) {
+			max-width: 44px;
+			padding: 0 6px;
+			justify-content: center;
+		}
+	}
 	@media (max-width: 760px) {
 		.header {
 			padding: 8px 10px;
 		}
-		.app-title {
-			display: none;
+	}
+	@media (max-width: 700px) {
+		.header {
+			overflow-x: auto;
+			scrollbar-width: none;
 		}
-		.header-left :global(.reference-pill) {
+		.header::-webkit-scrollbar {
 			display: none;
 		}
 	}

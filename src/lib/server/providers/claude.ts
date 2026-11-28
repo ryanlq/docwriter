@@ -228,8 +228,15 @@ export class ClaudeProvider implements AgentProvider {
 				? options.sessionId
 				: undefined;
 		const effort = options.effort || 'low';
+		// A connection can supply its own Anthropic key. The SDK spawns a
+		// subprocess, and `env` replaces its environment entirely, so keep the
+		// inherited variables and add the selected key on top.
+		const credentialEnv = options.credentials?.apiKey
+			? { ...process.env, ANTHROPIC_API_KEY: options.credentials.apiKey }
+			: null;
 
 		const queryOptions: any = {
+			...(credentialEnv ? { env: credentialEnv } : {}),
 			allowedTools: isolated
 				? _tools.map((definition) => `mcp__docwriter-style__${definition.name}`)
 				: options.allowedTools,

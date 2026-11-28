@@ -6,13 +6,17 @@
 
 	interface Props {
 		onSubmit?: (trigger: string) => void;
+		/** Compact header mode: one "Rules" button that opens the manage
+		 * popover, instead of a row of always-visible rule pills. */
+		compact?: boolean;
+		/** Bindable so the AI chip can open this popover from its own menu. */
+		open?: boolean;
 	}
-	let { onSubmit }: Props = $props();
+	let { onSubmit, compact = false, open = $bindable(false) }: Props = $props();
 
 	let rulesList: Rule[] = $state([]);
 	rules.subscribe((v) => (rulesList = v));
 
-	let popoverOpen = $state(false);
 	let popoverMode: 'manage' | 'edit' = $state('manage');
 	let newRule = $state('');
 	let editingRuleId: string | null = $state(null);
@@ -30,7 +34,7 @@
 	// while composing a rule that references it. Escape and the toggle
 	// button always close.
 	$effect(() => {
-		if (!popoverOpen) return;
+		if (!open) return;
 		function onDown(e: MouseEvent) {
 			const target = e.target as Node | null;
 			if (!target) return;
@@ -118,7 +122,7 @@
 	function startEditingRule(id: string) {
 		const rule = rulesList.find((r) => r.id === id);
 		if (!rule) return;
-		popoverOpen = true;
+		open = true;
 		popoverMode = 'edit';
 		editingRuleId = id;
 		draftRule = rule.text;
@@ -150,14 +154,14 @@
 	}
 
 	function openManagePopover() {
-		popoverOpen = true;
+		open = true;
 		popoverMode = 'manage';
 		cancelEdit();
 		requestAnimationFrame(() => inputEl?.focus());
 	}
 
 	function toggleManagePopover() {
-		if (popoverOpen && popoverMode === 'manage') {
+		if (open && popoverMode === 'manage') {
 			closePopover();
 			return;
 		}
@@ -182,7 +186,7 @@
 	}
 
 	function closePopover() {
-		popoverOpen = false;
+		open = false;
 		popoverMode = 'manage';
 		// Deliberately keep `newRule`: clicking out (backdrop / Escape)
 		// shouldn't discard a half-typed rule — it's restored on reopen.
@@ -203,7 +207,24 @@
 	}
 </script>
 
-<div class="rules-pill-bar" bind:this={anchorEl}>
+<div class="rules-pill-bar" class:compact bind:this={anchorEl}>
+	{#if compact}
+		<button
+			type="button"
+			class="rules-compact-btn"
+			class:active={open && popoverMode === 'manage'}
+			onclick={toggleManagePopover}
+			title={rulesList.length > 0 ? 'Writing rules' : 'Add a writing rule'}
+			aria-haspopup="dialog"
+			aria-expanded={open && popoverMode === 'manage'}
+		>
+			<BookOpen size={13} strokeWidth={1.8} />
+			<span>Rules</span>
+			{#if rulesList.length > 0}
+				<span class="rules-count">{rulesList.length}</span>
+			{/if}
+		</button>
+	{:else}
 	<!-- Inline pills for the first few rules -->
 	{#each visibleRules as rule (rule.id)}
 		<span class="rule-pill">
@@ -237,7 +258,7 @@
 	<!-- Add / manage button -->
 	<button
 		class="add-rule-btn"
-		class:active={popoverOpen && popoverMode === 'manage'}
+		class:active={open && popoverMode === 'manage'}
 		onclick={toggleManagePopover}
 		title={rulesList.length > 0 ? 'Manage rules' : 'Add a writing rule'}
 	>
@@ -253,6 +274,7 @@
 			<Play size={9} strokeWidth={2.5} />
 		</button>
 	{/if}
+	{/if}
 </div>
 
 <!-- Popover (portal-style, outside the flex row). Deliberately NON-modal:
@@ -260,7 +282,7 @@
      couldn't be scrolled while composing a rule. Outside interaction is
      handled by a document-level mousedown listener instead (see $effect),
      which never blocks scrolling. -->
-{#if popoverOpen}
+{#if open}
 	<div class="rules-popover" bind:this={popoverEl}>
 		<div class="popover-header">
 			<BookOpen size={13} strokeWidth={1.8} />
@@ -404,6 +426,49 @@
 		overflow: hidden;
 	}
 
+	/* ── Header mode: one Rules button ── */
+	.rules-compact-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 28px;
+		padding: 0 9px;
+		border: 1px solid var(--border-light);
+		border-radius: 8px;
+		background: var(--bg-elevated);
+		color: var(--text-secondary);
+		font: inherit;
+		font-size: 12px;
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+	}
+	.rules-compact-btn:hover {
+		color: var(--text);
+		background: var(--bg-hover);
+		border-color: var(--border);
+	}
+	.rules-compact-btn.active {
+		color: var(--accent);
+		background: var(--accent-bg);
+		border-color: var(--accent-light);
+	}
+	.rules-count {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 15px;
+		height: 15px;
+		padding: 0 4px;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
+		color: var(--accent);
+		font-size: 10px;
+		font-weight: 600;
+		line-height: 1;
+	}
+
 	/* ── Inline pills ── */
 	.rule-pill {
 		display: inline-flex;
@@ -533,8 +598,9 @@
 	/* ── Popover ── */
 	.rules-popover {
 		position: fixed;
-		top: 80px;
-		left: 16px;
+		top: 52px;
+		left: auto;
+		right: 16px;
 		width: 340px;
 		max-height: 400px;
 		display: flex;

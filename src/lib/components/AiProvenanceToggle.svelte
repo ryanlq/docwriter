@@ -11,11 +11,19 @@
 	 */
 	let on = $derived($showAiProvenance);
 	let label = $derived(on ? 'Hide AI-written text' : 'Highlight AI-written text');
+
+	interface Props {
+		/** Icon-only for the compact header; the title/aria-label still
+		 * carries the full wording. */
+		compact?: boolean;
+	}
+	let { compact = false }: Props = $props();
 </script>
 
 <button
 	class="ai-provenance-btn"
 	class:active={on}
+	class:icon-only={compact}
 	onclick={() => showAiProvenance.update((v) => !v)}
 	title={label}
 	aria-label={label}
@@ -23,7 +31,7 @@
 	type="button"
 >
 	<Sparkles size={12} />
-	<span>{label}</span>
+	{#if !compact}<span>{label}</span>{/if}
 </button>
 
 <style>
@@ -56,5 +64,9 @@
 		color: var(--ai-provenance, var(--accent));
 		background: var(--accent-bg);
 		border-color: var(--accent-light);
+	}
+	.ai-provenance-btn.icon-only {
+		width: 28px;
+		padding: 0;
 	}
 </style>

@@ -158,6 +158,55 @@ export class PiProvider implements AgentProvider {
 
 		const authStorage = AuthStorage.create(join(piDir, 'auth.json'));
 		const modelRegistry = ModelRegistry.create(authStorage, join(piDir, 'models.json'));
+
+		const credentials = options.credentials;
+		const source = credentials?.sourceProvider;
+		const piProvider =
+			source === 'anthropic'
+				? 'anthropic'
+				: source === 'openai'
+					? 'openai'
+					: source === 'gemini'
+						? 'google'
+						: source === 'compatible'
+							? `docwriter-${(credentials?.connectionId || 'endpoint')
+									.replace(/[^a-zA-Z0-9]+/g, '-')
+									.toLowerCase()}`
+							: null;
+
+		// A compatible endpoint is registered dynamically so Pi can call it
+		// without writing anything into the user's global models.json.
+		if (source === 'compatible' && piProvider && credentials?.baseURL) {
+			const slash = (options.model ?? '').indexOf('/');
+			const modelId = slash >= 0 ? (options.model ?? '').slice(slash + 1) : options.model;
+			if (modelId) {
+				try {
+					modelRegistry.registerProvider(piProvider, {
+						name: credentials.label || 'OpenAI compatible',
+						baseUrl: credentials.baseURL,
+						apiKey: credentials.apiKey,
+						api: 'openai-completions',
+						authHeader: true,
+						models: [
+							{
+								id: modelId,
+								name: modelId,
+								reasoning: false,
+								input: ['text', 'image'],
+								cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+								contextWindow: 128_000,
+								maxTokens: 8_192
+							}
+						]
+					});
+				} catch (err) {
+					console.warn('[docwriter] could not register compatible Pi provider', piProvider, err);
+				}
+			}
+		} else if (piProvider && credentials?.apiKey) {
+			authStorage.setRuntimeApiKey(piProvider, credentials.apiKey);
+		}
+
 		let sessionManager: any;
 		let resumeFailed = false;
 		if (options.sessionId) {
@@ -192,7 +241,10 @@ export class PiProvider implements AgentProvider {
 					slash === -1
 						? ['anthropic', options.model]
 						: [options.model.slice(0, slash), options.model.slice(slash + 1)];
-				const resolved = resolvePiModel(provider, modelId);
+				const resolved =
+					(source === 'compatible' ? modelRegistry.find(provider, modelId) : null) ??
+					resolvePiModel(provider, modelId) ??
+					modelRegistry.find(provider, modelId);
 				if (resolved?.id) sessionOpts.model = resolved;
 			} catch {
 				// Fall through to default model

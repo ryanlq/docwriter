@@ -108,7 +108,7 @@ export class CursorProvider implements AgentProvider {
 		const cwd = getEffectiveRoot();
 		const store = new DocWriterCursorLocalAgentStore();
 		const agentOptions = {
-			apiKey: process.env.CURSOR_API_KEY,
+			apiKey: options.credentials?.apiKey || process.env.CURSOR_API_KEY,
 			model: { id: model },
 			local: {
 				cwd,
