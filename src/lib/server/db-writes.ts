@@ -177,6 +177,15 @@ export function dbSetTheme(theme: string) {
 	}
 }
 
+export function dbSetLocale(locale: string) {
+	try {
+		const db = getDb();
+		db.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run('locale', locale);
+	} catch (err) {
+		logDbError('setLocale', err);
+	}
+}
+
 export function dbClearSessionState() {
 	try {
 		const db = getDb();

@@ -3,6 +3,7 @@
 	import { BookOpen, LoaderCircle, TriangleAlert } from 'lucide-svelte';
 	import { tooltip } from '$lib/actions/tooltip';
 	import type { StyleProfileSummary } from '$lib/style-profile';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		onOpen: () => void;
@@ -20,14 +21,14 @@
 	let loading = $state(true);
 
 	const label = $derived.by(() => {
-		if (loading && !summary) return 'Checking…';
-		if (!summary || summary.status === 'empty') return 'No samples';
-		if (summary.status === 'ready-to-analyze') return 'Analyze';
-		if (summary.status === 'analyzing') return 'Analyzing…';
-		if (summary.status === 'stale') return 'Update';
-		if (summary.status === 'error') return 'Failed';
-		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) return 'Calibrate';
-		if (summary.hasUnpublishedChanges) return 'Finalize';
+		if (loading && !summary) return t('stylePill.checking');
+		if (!summary || summary.status === 'empty') return t('stylePill.noSamples');
+		if (summary.status === 'ready-to-analyze') return t('stylePill.analyze');
+		if (summary.status === 'analyzing') return t('stylePill.analyzing');
+		if (summary.status === 'stale') return t('stylePill.update');
+		if (summary.status === 'error') return t('stylePill.failed');
+		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) return t('stylePill.calibrate');
+		if (summary.hasUnpublishedChanges) return t('stylePill.finalize');
 		// Outstanding choices are the dialog's business; the pill only reports
 		// that a style is in force.
 		return null;
@@ -47,21 +48,21 @@
 
 	const hint = $derived.by(() => {
 		if (!summary || summary.status === 'empty') {
-			return 'No style samples yet — the agent has nothing to learn your voice from.\nClick to add a few passages of your own writing.';
+			return t('stylePill.hintEmpty');
 		}
 		if (summary.status === 'ready-to-analyze') {
-			return 'Style samples are added but not analyzed yet.\nClick to run the analysis.';
+			return t('stylePill.hintReady');
 		}
-		if (summary.status === 'analyzing') return 'Measuring your style samples and drafting style guidance.';
-		if (summary.status === 'error') return 'The last style analysis failed.\nClick to see what went wrong.';
-		if (summary.status === 'stale') return 'Your style samples changed since the last analysis.\nClick to re-run it.';
+		if (summary.status === 'analyzing') return t('stylePill.hintAnalyzing');
+		if (summary.status === 'error') return t('stylePill.hintError');
+		if (summary.status === 'stale') return t('stylePill.hintStale');
 		if (summary.status === 'needs-calibration' || summary.unresolvedCount > 0) {
-			return 'A few style habits still need your pick between close passages.\nClick to finish calibrating.';
+			return t('stylePill.hintCalibrate');
 		}
 		if (summary.hasUnpublishedChanges) {
-			return 'Your reviewed style is saved as a draft.\nClick to finalize it for the writing agent.';
+			return t('stylePill.hintDraft');
 		}
-		return 'Your author style is active and guiding the writing agent.';
+		return t('stylePill.hintActive');
 	});
 
 	// Poll cadence: 5 s only while an analysis is actually running, 20 s when
@@ -158,7 +159,7 @@
 		class:quiet
 		onclick={onOpen}
 		use:tooltip={hint}
-		aria-label={quiet ? `Writing style: ${label}` : undefined}
+		aria-label={quiet ? t('stylePill.aria', { label }) : undefined}
 	>
 		{#if tone === 'working'}
 			<LoaderCircle size={12} class="pill-spinner" />
@@ -169,7 +170,7 @@
 		{:else}
 			<BookOpen size={12} />
 		{/if}
-		<span class="pill-label">{quiet ? `Style · ${label}` : label}</span>
+		<span class="pill-label">{quiet ? t('stylePill.prefix', { label }) : label}</span>
 	</button>
 {/if}
 

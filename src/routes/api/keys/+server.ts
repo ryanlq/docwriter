@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { getKeyStatus, setGlobalKey, PROVIDER_KEYS } from '$lib/server/api-keys';
 import { readAiConfig } from '$lib/server/ai-config';
 import { isCompatKeyEnvVar } from '$lib/shared/ai-config';
+import { st } from '$lib/server/i18n';
 
 function compatKeyRows() {
 	const fixed = new Set(PROVIDER_KEYS.map((p) => p.envVar));
@@ -41,23 +42,23 @@ export const POST: RequestHandler = async ({ request }) => {
 	try {
 		body = await request.json();
 	} catch {
-		return json({ error: 'invalid JSON body' }, { status: 400 });
+		return json({ error: st('server.invalidJson') }, { status: 400 });
 	}
 
 	const { envVar, value } = body;
 	if (!envVar || typeof envVar !== 'string') {
-		return json({ error: 'envVar is required' }, { status: 400 });
+		return json({ error: st('server.keys.envVarRequired') }, { status: 400 });
 	}
 	// Only allow setting keys we actually manage: the fixed provider vars and
 	// per-connection compatible-endpoint vars.
 	if (!PROVIDER_KEYS.some((p) => p.envVar === envVar) && !isCompatKeyEnvVar(envVar)) {
-		return json({ error: `unknown key: ${envVar}` }, { status: 400 });
+		return json({ error: st('server.keys.unknown', { name: envVar }) }, { status: 400 });
 	}
 
 	try {
 		const trimmed = typeof value === 'string' ? value.trim() : '';
 		if (trimmed.length > 10_000) {
-			return json({ error: 'key is too long' }, { status: 400 });
+			return json({ error: st('server.keys.tooLong') }, { status: 400 });
 		}
 		setGlobalKey(envVar, trimmed);
 	} catch (err) {

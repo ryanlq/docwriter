@@ -3,6 +3,7 @@
 	import { rules, pushHistory } from '$lib/stores';
 	import { isModEnter } from '$lib/keyboard';
 	import type { Rule } from '$lib/types';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		onSubmit?: (trigger: string) => void;
@@ -72,7 +73,7 @@
 		const text = newRule.trim();
 		const next = [...rulesList, { id: 'r' + Date.now(), text }];
 		void saveRules(next);
-		pushHistory({ type: 'user_action', timestamp: Date.now(), description: `Added rule: "${text}"` });
+		pushHistory({ type: 'user_action', timestamp: Date.now(), description: t('rules.historyAdd', { text }) });
 		newRule = '';
 		requestAnimationFrame(() => inputEl?.focus());
 		onSubmit?.(`I added a new writing rule: "${text}". Revise the open files to comply.`);
@@ -84,7 +85,7 @@
 		void saveRules(next);
 		if (editingRuleId === id) closePopover();
 		if (rule) {
-			pushHistory({ type: 'user_action', timestamp: Date.now(), description: `Removed rule: "${rule.text}"` });
+			pushHistory({ type: 'user_action', timestamp: Date.now(), description: t('rules.historyRemove', { text: rule.text }) });
 		}
 	}
 
@@ -103,7 +104,7 @@
 			pushHistory({
 				type: 'user_action',
 				timestamp: Date.now(),
-				description: `Added violation example to rule "${rule.text}"`
+				description: t('rules.historyExample', { rule: rule.text })
 			});
 		}
 		addingExampleFor = null;
@@ -148,7 +149,7 @@
 		}
 		const next = rulesList.map((r) => (r.id === id ? { ...r, text } : r));
 		void saveRules(next);
-		pushHistory({ type: 'user_action', timestamp: Date.now(), description: `Edited rule: "${rule.text}" to "${text}"` });
+		pushHistory({ type: 'user_action', timestamp: Date.now(), description: t('rules.historyEdit', { from: rule.text, to: text }) });
 		if (popoverMode === 'edit') closePopover();
 		else cancelEdit();
 	}
@@ -203,7 +204,7 @@
 				`(e.g. "Just the active tab", "All open tabs", or let me pick a subset) ` +
 				`before making any edits. If only one tab is open, skip the question and proceed.`
 		);
-		pushHistory({ type: 'user_action', timestamp: Date.now(), description: `Applying ${rulesList.length} rule${rulesList.length === 1 ? '' : 's'}` });
+		pushHistory({ type: 'user_action', timestamp: Date.now(), description: tn('rules.historyApply', rulesList.length, { count: rulesList.length }) });
 	}
 </script>
 
@@ -214,12 +215,12 @@
 			class="rules-compact-btn"
 			class:active={open && popoverMode === 'manage'}
 			onclick={toggleManagePopover}
-			title={rulesList.length > 0 ? 'Writing rules' : 'Add a writing rule'}
+			title={rulesList.length > 0 ? t('rules.title') : t('rules.addHint')}
 			aria-haspopup="dialog"
 			aria-expanded={open && popoverMode === 'manage'}
 		>
 			<BookOpen size={13} strokeWidth={1.8} />
-			<span>Rules</span>
+			<span>{t('rules.compact')}</span>
 			{#if rulesList.length > 0}
 				<span class="rules-count">{rulesList.length}</span>
 			{/if}
@@ -232,16 +233,16 @@
 				type="button"
 				class="pill-open"
 				onclick={() => startEditingRule(rule.id)}
-				title="Edit rule: {rule.text}"
-				aria-label="Edit rule: {rule.text}"
+				title={t('rules.editRuleTitle', { name: rule.text })}
+				aria-label={t('rules.editRuleTitle', { name: rule.text })}
 			>
 				<span class="pill-text">{rule.text}</span>
 			</button>
 			<button
 				class="pill-remove"
 				onclick={() => removeRule(rule.id)}
-				title="Remove rule"
-				aria-label="Remove rule: {rule.text}"
+				title={t('rules.remove')}
+				aria-label={t('rules.removeAria', { name: rule.text })}
 			>
 				<X size={9} strokeWidth={2.5} />
 			</button>
@@ -250,8 +251,8 @@
 
 	<!-- Overflow badge -->
 	{#if overflowCount > 0}
-		<button class="overflow-badge" onclick={openManagePopover} title="Show all rules">
-			+{overflowCount} more
+		<button class="overflow-badge" onclick={openManagePopover} title={t('rules.showAll')}>
+			{t('rules.more', { count: overflowCount })}
 		</button>
 	{/if}
 
@@ -260,17 +261,17 @@
 		class="add-rule-btn"
 		class:active={open && popoverMode === 'manage'}
 		onclick={toggleManagePopover}
-		title={rulesList.length > 0 ? 'Manage rules' : 'Add a writing rule'}
+		title={rulesList.length > 0 ? t('rules.title') : t('rules.addHint')}
 	>
 		<Plus size={11} strokeWidth={2} />
 		{#if rulesList.length === 0}
-			<span>Add rule</span>
+			<span>{t('rules.add')}</span>
 		{/if}
 	</button>
 
 	<!-- Apply button -->
 	{#if rulesList.length > 0}
-		<button class="apply-btn" onclick={applyRules} title="Apply rules to document">
+		<button class="apply-btn" onclick={applyRules} title={t('rules.apply')}>
 			<Play size={9} strokeWidth={2.5} />
 		</button>
 	{/if}
@@ -286,7 +287,7 @@
 	<div class="rules-popover" bind:this={popoverEl}>
 		<div class="popover-header">
 			<BookOpen size={13} strokeWidth={1.8} />
-			<span>{popoverMode === 'edit' ? 'Edit rule' : 'Writing rules'}</span>
+			<span>{popoverMode === 'edit' ? t('rules.editRule') : t('rules.title')}</span>
 		</div>
 
 			{#if popoverMode === 'edit'}
@@ -299,20 +300,20 @@
 							bind:value={draftRule}
 							onkeydown={(e) => handleEditKeydown(e, editingRule.id)}
 							rows="4"
-							aria-label="Edit rule"
+							aria-label={t('rules.editRule')}
 						></textarea>
 						<div class="popover-rule-actions">
 							<button
 								type="button"
 								class="popover-rule-cancel"
 								onclick={closePopover}
-							>Cancel</button>
+							>{t('common.cancel')}</button>
 							<button
 								type="button"
 								class="popover-rule-save"
 								onclick={() => saveEditedRule(editingRule.id)}
 								disabled={!draftRule.trim()}
-							>Save</button>
+							>{t('common.save')}</button>
 						</div>
 					</div>
 				{/if}
@@ -325,14 +326,14 @@
 									type="button"
 									class="popover-rule-edit-body"
 									onclick={() => startEditingRule(rule.id)}
-									title="Edit rule"
+									title={t('rules.editRule')}
 								>
 									<span class="popover-rule-text">{rule.text}</span>
 								</button>
 								<button
 									class="popover-rule-remove"
 									onclick={() => removeRule(rule.id)}
-									title="Remove"
+									title={t('common.remove')}
 								>
 									<X size={11} strokeWidth={2} />
 								</button>
@@ -345,7 +346,7 @@
 											<button
 												class="rule-example-remove"
 												onclick={() => removeExample(rule.id, i)}
-												title="Remove example"
+												title={t('rules.exampleRemove')}
 											>
 												<X size={9} strokeWidth={2.5} />
 											</button>
@@ -360,7 +361,7 @@
 									bind:value={exampleDraft}
 									rows="2"
 									autofocus
-									placeholder="Paste a passage that breaks this rule…"
+									placeholder={t('rules.examplePlaceholder')}
 									onkeydown={(e) => {
 										if (e.key === 'Enter' && !e.shiftKey) {
 											e.preventDefault();
@@ -380,14 +381,14 @@
 										addingExampleFor = rule.id;
 										exampleDraft = '';
 									}}
-									title="Attach a passage that violates this rule — shown to the agent as a concrete example"
-								>+ example violation</button>
+									title={t('rules.exampleAddTitle')}
+								>{t('rules.exampleAdd')}</button>
 							{/if}
 						</div>
 					{/each}
 				</div>
 			{:else}
-				<div class="popover-empty">No rules yet. Rules tell the AI what constraints to follow.</div>
+				<div class="popover-empty">{t('rules.popoverEmpty')}</div>
 			{/if}
 
 			{#if popoverMode === 'manage'}
@@ -397,19 +398,19 @@
 						class="popover-input"
 						bind:value={newRule}
 						onkeydown={handleInputKeydown}
-						placeholder="Add a rule, e.g. 'No passive voice'"
+						placeholder={t('rules.placeholder')}
 					/>
 					<button
 						class="popover-add-btn"
 						onclick={addRule}
 						disabled={!newRule.trim()}
-					>Add</button>
+					>{t('rules.addButton')}</button>
 				</div>
 
 				{#if rulesList.length > 0}
 					<button class="popover-apply-btn" onclick={applyRules}>
 						<Play size={11} strokeWidth={2} />
-						Apply rules to document
+						{t('rules.apply')}
 					</button>
 				{/if}
 			{/if}

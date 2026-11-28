@@ -3,6 +3,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { FileText, LoaderCircle, Paperclip, Upload, X } from 'lucide-svelte';
 	import type { ImportedComment } from '$lib/types';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		open: boolean;
@@ -51,7 +52,7 @@
 
 	async function handleFile(file: File) {
 		if (!file.name.endsWith('.docx')) {
-			uploadError = 'Please upload a .docx file.';
+			uploadError = t('feedbackImport.errDocx');
 			return;
 		}
 		uploading = true;
@@ -66,7 +67,7 @@
 			});
 			const data = await res.json();
 			if (!res.ok || data.error) {
-				uploadError = data.error || 'Failed to parse document.';
+				uploadError = data.error || t('feedbackImport.errParse');
 				uploading = false;
 				return;
 			}
@@ -74,7 +75,7 @@
 			docxFileName = file.name;
 			mode = 'docx-preview';
 		} catch (e) {
-			uploadError = e instanceof Error ? e.message : 'Upload failed.';
+			uploadError = e instanceof Error ? e.message : t('feedbackImport.errUpload');
 		}
 		uploading = false;
 	}
@@ -149,7 +150,7 @@
 			transition:fly={{ y: 14, duration: 180, easing: cubicOut }}
 		>
 			<div class="dialog-header">
-				<span id="feedback-import-title">Import feedback</span>
+				<span id="feedback-import-title">{t('feedbackImport.title')}</span>
 				<div class="header-actions">
 					<input
 						bind:this={fileInput}
@@ -158,7 +159,7 @@
 						onchange={onFileInput}
 						hidden
 					/>
-					<button class="icon-btn" onclick={close} aria-label="Close"><X size={14} /></button>
+					<button class="icon-btn" onclick={close} aria-label={t('common.close')}><X size={14} /></button>
 				</div>
 			</div>
 
@@ -169,7 +170,7 @@
 			<div
 				class="dialog-body"
 				role="group"
-				aria-label="Feedback to import"
+				aria-label={t('feedbackImport.toImport')}
 				ondragenter={onDragEnter}
 				ondragover={(e) => e.preventDefault()}
 				ondragleave={onDragLeave}
@@ -179,21 +180,20 @@
 					<div class="workspace">
 						<div class="canvas" class:dragging={dragActive}>
 							<p class="canvas-lede">
-								Paste collaborator notes as-is — email, Slack, reviewer comments.
-								Include quotes of the passages when you can.
+								{t('feedbackImport.lede')}
 							</p>
 							<!-- svelte-ignore a11y_autofocus -->
 							<textarea
 								class="canvas-text"
 								bind:value={rawText}
-								placeholder={`Maya said the intro is too long and we should cut the first two paragraphs.\n\nRaj wants a citation for the 2023 Smith et al. claim in the methods section.\n\nThe conclusion needs to be tightened — "too many hedging words" per Maya.`}
+								placeholder={t('feedbackImport.placeholder')}
 								autofocus
-								aria-label="Pasted feedback"
+								aria-label={t('feedbackImport.pastedAria')}
 							></textarea>
 							{#if dragActive}
 								<div class="drop-veil">
 									<FileText size={22} />
-									<span>Drop to read the comments from Word</span>
+									<span>{t('feedbackImport.dropHint')}</span>
 								</div>
 							{/if}
 							<div class="canvas-foot">
@@ -204,10 +204,10 @@
 								>
 									{#if uploading}
 										<LoaderCircle size={13} class="spinner" />
-										Reading the file…
+										{t('feedbackImport.reading')}
 									{:else}
 										<Paperclip size={13} />
-										Add a .docx with comments
+										{t('feedbackImport.addDocx')}
 									{/if}
 								</button>
 								<button
@@ -216,34 +216,34 @@
 									onclick={doImportText}
 								>
 									<Upload size={13} />
-									Import &amp; address
+									{t('feedbackImport.importAddress')}
 								</button>
 							</div>
 						</div>
 
 						<aside class="rail">
-							<span class="eyebrow">Google Docs → Word</span>
+							<span class="eyebrow">{t('feedbackImport.gdocsTitle')}</span>
 							<p class="rail-lede">
-								To bring in comments (and open suggestions) from a shared Doc:
+								{t('feedbackImport.gdocsLede')}
 							</p>
 							<ol class="howto">
-								<li>Open the Doc that has the reviewer comments.</li>
+								<li>{t('feedbackImport.stepOpen')}</li>
 								<li>
-									<strong>File → Download → Microsoft Word (.docx)</strong>
+									<strong>{t('feedbackImport.stepDownload')}</strong>
 								</li>
 								<li>
-									Drop that file onto this window, or use
-									<strong>Add a .docx</strong> at the bottom of the page.
+									{t('feedbackImport.stepDropPre')}
+									<strong>{t('feedbackImport.stepDropAdd')}</strong>
+									{t('feedbackImport.stepDropPost')}
 								</li>
 							</ol>
 							<p class="rail-note">
-								Word keeps each comment’s author and the highlighted passage.
-								Google’s <strong>version history</strong> does not export — only the
-								current draft plus its comments/suggestions.
+								{t('feedbackImport.railNotePre')}
+								<strong>{t('feedbackImport.railNoteStrong')}</strong>
+								{t('feedbackImport.railNotePost')}
 							</p>
 							<p class="rail-note">
-								Suggesting-mode edits export as suggestions if you leave them open
-								(or convert them to comments) before downloading.
+								{t('feedbackImport.railNote2')}
 							</p>
 						</aside>
 					</div>
@@ -254,16 +254,16 @@
 								<FileText size={14} />
 								<span class="file-name">{docxFileName}</span>
 								<span class="file-count">
-									{docxComments.length} comment{docxComments.length === 1 ? '' : 's'}
+									{tn('feedbackImport.commentCount', docxComments.length, { count: docxComments.length })}
 								</span>
 								<button
 									class="icon-btn"
 									onclick={removeDocx}
-									aria-label="Remove this file"
+									aria-label={t('feedbackImport.removeFile')}
 								><X size={13} /></button>
 							</div>
 							<p class="canvas-lede">
-								The agent will open a thread for each of these and take a first pass.
+								{t('feedbackImport.reviewLede')}
 							</p>
 							<div class="comment-list">
 								{#each docxComments as c (c.id)}
@@ -272,9 +272,12 @@
 										<span class="comment-text">{c.text}</span>
 										{#if c.originalAnchor}
 											<span class="comment-anchor"
-												>on: "{c.originalAnchor.length > 100
-													? c.originalAnchor.slice(0, 97) + '…'
-													: c.originalAnchor}"</span
+												>{t('feedbackImport.on', {
+													anchor:
+														c.originalAnchor.length > 100
+															? c.originalAnchor.slice(0, 97) + '…'
+															: c.originalAnchor
+												})}</span
 											>
 										{/if}
 									</div>
@@ -283,7 +286,7 @@
 							{#if dragActive}
 								<div class="drop-veil">
 									<FileText size={22} />
-									<span>Drop to read the comments from Word</span>
+									<span>{t('feedbackImport.dropHint')}</span>
 								</div>
 							{/if}
 							<div class="canvas-foot">
@@ -294,24 +297,23 @@
 								>
 									{#if uploading}
 										<LoaderCircle size={13} class="spinner" />
-										Reading the file…
+										{t('feedbackImport.reading')}
 									{:else}
 										<Paperclip size={13} />
-										Use a different file
+										{t('feedbackImport.useDifferent')}
 									{/if}
 								</button>
 								<button class="btn primary" onclick={() => void doImportDocx()}>
 									<Upload size={13} />
-									Import &amp; address
+									{t('feedbackImport.importAddress')}
 								</button>
 							</div>
 						</div>
 
 						<aside class="rail">
-							<span class="eyebrow">Ready to import</span>
+							<span class="eyebrow">{t('feedbackImport.readyTitle')}</span>
 							<p class="rail-note">
-								Each comment keeps its author and the passage it was anchored to in
-								Word. The agent remaps those anchors onto your current draft.
+								{t('feedbackImport.readyNote')}
 							</p>
 						</aside>
 					</div>

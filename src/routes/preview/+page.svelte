@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { themes, applyTheme } from '$lib/themes';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	/**
 	 * Pop-out preview window. Reads ?path=... from the URL, picks a
@@ -23,6 +24,13 @@
 	let wrapperEl: HTMLDivElement | null = $state(null);
 	let cacheBuster = $state(Date.now());
 	let connectionState = $state<'connecting' | 'connected' | 'disconnected'>('connecting');
+	const statusLabel = $derived(
+		connectionState === 'connected'
+			? t('preview.statusConnected')
+			: connectionState === 'disconnected'
+				? t('preview.statusDisconnected')
+				: t('preview.statusConnecting')
+	);
 	let lastReloadAt = $state<number | null>(null);
 	let themeName = $state('light');
 	let embedded = $state(false);
@@ -533,28 +541,28 @@
 </script>
 
 <svelte:head>
-	<title>{path ? `Preview · ${path}` : 'Preview'}</title>
+	<title>{path ? `${t('preview.title')} · ${path}` : t('preview.title')}</title>
 </svelte:head>
 
 <div class="preview-shell" bind:this={wrapperEl}>
 	<header>
-		<span class="path" title={path}>{path || '(no path)'}</span>
+		<span class="path" title={path}>{path || t('preview.noPath')}</span>
 		<span class="status" class:connected={connectionState === 'connected'} class:disconnected={connectionState === 'disconnected'}>
-			{connectionState}
+			{statusLabel}
 		</span>
-		<button onclick={manualReload} title="Reload now">Reload</button>
-		<button onclick={openInNewWindow} title="Open raw file in a new tab">Raw</button>
+		<button onclick={manualReload} title={t('preview.reloadTip')}>{t('preview.reload')}</button>
+		<button onclick={openInNewWindow} title={t('preview.rawTip')}>{t('preview.raw')}</button>
 		{#if embedded}
-			<button onclick={closeEmbeddedPreview} title="Close side preview">Close</button>
+			<button onclick={closeEmbeddedPreview} title={t('preview.closeTip')}>{t('preview.close')}</button>
 		{/if}
 		{#if lastReloadAt}
-			<span class="last-reload">updated {new Date(lastReloadAt).toLocaleTimeString()}</span>
+			<span class="last-reload">{t('preview.updated', { time: new Date(lastReloadAt).toLocaleTimeString() })}</span>
 		{/if}
 	</header>
 
 	<main>
 		{#if !path}
-			<div class="empty">No path provided. Open via the editor's preview button or pass ?path=…</div>
+			<div class="empty">{t('preview.noPathBody')}</div>
 		{:else if kind === 'pdf' || kind === 'html'}
 			<!-- PDF: our own PDF.js viewer — same-origin is required for theme
 			     injection and the synctex dblclick bridge. HTML/SVG: arbitrary
@@ -596,7 +604,7 @@
 				}}
 			></iframe>
 		{:else}
-			<div class="empty">Unsupported file type for inline preview. Use the Raw button to download.</div>
+			<div class="empty">{t('preview.unsupported')}</div>
 		{/if}
 	</main>
 </div>

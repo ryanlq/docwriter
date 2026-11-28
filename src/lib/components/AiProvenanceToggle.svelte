@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Sparkles } from 'lucide-svelte';
 	import { showAiProvenance } from '$lib/stores';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	/**
 	 * Toggle for the AI-provenance view. Lives in the tab row (right side),
@@ -10,7 +11,7 @@
 	 * document.
 	 */
 	let on = $derived($showAiProvenance);
-	let label = $derived(on ? 'Hide AI-written text' : 'Highlight AI-written text');
+	let label = $derived(on ? t('provenance.hide') : t('provenance.show'));
 
 	interface Props {
 		/** Icon-only for the compact header; the title/aria-label still

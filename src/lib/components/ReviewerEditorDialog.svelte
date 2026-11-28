@@ -4,6 +4,7 @@
 	import ReviewerMascot from './ReviewerMascot.svelte';
 	import { REVIEWER_ICONS, REVIEWER_COLORS, type Reviewer } from '$lib/shared/reviewers';
 	import { isModEnter } from '$lib/keyboard';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		open: boolean;
@@ -83,17 +84,17 @@
 			transition:fly={{ y: 14, duration: 180, easing: cubicOut }}
 		>
 			<div class="dialog-header">
-				<span id="reviewer-dialog-title">New reviewer</span>
+				<span id="reviewer-dialog-title">{t('reviewer.title')}</span>
 			</div>
 			<div class="dialog-body">
 				<label class="field">
-					<span class="field-label">Name</span>
+					<span class="field-label">{t('reviewer.name')}</span>
 					<!-- svelte-ignore a11y_autofocus -->
-					<input type="text" bind:value={name} placeholder="Reviewer #2" autofocus />
+					<input type="text" bind:value={name} placeholder={t('reviewer.namePlaceholder')} autofocus />
 				</label>
 
 				<div class="field">
-					<span class="field-label">Mascot</span>
+					<span class="field-label">{t('reviewer.mascot')}</span>
 					<div class="mascot-row">
 						<div class="icons">
 							{#each REVIEWER_ICONS as ic (ic)}
@@ -117,7 +118,7 @@
 									class="swatch"
 									class:selected={color === c}
 									style:background={c}
-									aria-label="Color {c}"
+									aria-label={t('reviewer.colorAria', { color: c })}
 									aria-pressed={color === c}
 									onclick={() => (color = c)}
 								></button>
@@ -127,13 +128,13 @@
 				</div>
 
 				<label class="field">
-					<span class="field-label">Prompt</span>
+					<span class="field-label">{t('reviewer.prompt')}</span>
 					<textarea
 						bind:value={prompt}
 						rows="7"
-						placeholder="You are Reviewer #2, the peer reviewer every author dreads. For every claim, ask where the evidence is…"
+						placeholder={t('reviewer.promptPlaceholder')}
 					></textarea>
-					<span class="field-hint">This is the system prompt for the reviewer agent.</span>
+					<span class="field-hint">{t('reviewer.promptHint')}</span>
 				</label>
 
 				{#if saveError}
@@ -141,9 +142,9 @@
 				{/if}
 			</div>
 			<div class="dialog-footer">
-				<button class="btn" onclick={close}>Cancel</button>
+				<button class="btn" onclick={close}>{t('common.cancel')}</button>
 				<button class="btn primary" disabled={!canSave} onclick={() => void save()}>
-					{saving ? 'Saving…' : 'Save'}
+					{saving ? t('reviewer.saving') : t('common.save')}
 				</button>
 			</div>
 		</div>

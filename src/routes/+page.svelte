@@ -40,6 +40,7 @@
 	import SessionBrowser from '$lib/components/SessionBrowser.svelte';
 	import HelpDialog from '$lib/components/HelpDialog.svelte';
 	import { themes, applyTheme } from '$lib/themes';
+	import { initLocale, t, tn, getLocale } from '$lib/i18n/locale.svelte';
 	import { proposalFingerprints, summarizeThreadMarks, type ThreadMarkSummary } from '$lib/shared/proposals';
 	import {
 		readThreadValue,
@@ -52,7 +53,7 @@
 	 * When no trigger is given, describe the default "review and improve"
 	 * prompt the agent actually receives, not a vague "Submitted". */
 	function shortDescription(trigger: string | undefined): string {
-		if (!trigger) return 'Review documents & see if there’s anything to do';
+		if (!trigger) return t('app.history.defaultReview');
 		// `I flagged this passage as|with feedback "…"` — show the feedback
 		// text itself, quoted (U+201C/U+201D), and ellipsized when long. The
 		// HistoryPane italicizes descriptions that start with the
@@ -69,7 +70,7 @@
 		}
 		// Apply-rules trigger: "Review the open files against the following rules…"
 		if (/^Review the open files? against the following rules/.test(trigger)) {
-			return 'Apply rules';
+			return t('app.history.applyRules');
 		}
 		if (/^(?:The user|I) just rejected/.test(trigger)) {
 			const retryFeedbackMatch = trigger.match(
@@ -78,10 +79,10 @@
 			if (retryFeedbackMatch) {
 				const feedback = retryFeedbackMatch[1].trim().replace(/\s+/g, ' ');
 				if (feedback) {
-					return `Retry: ${feedback.length > 72 ? feedback.slice(0, 69) + '…' : feedback}`;
+					return t('app.history.retry', { text: feedback.length > 72 ? feedback.slice(0, 69) + '…' : feedback });
 				}
 			}
-			return 'Reconsider after rejection';
+			return t('app.history.reconsider');
 		}
 		if (trigger.length > 80) return trigger.slice(0, 77) + '…';
 		return trigger;
@@ -204,11 +205,11 @@
 	 * trigger semantics: an empty trigger is an implicit "review the docs"
 	 * wake, otherwise it's the user's own text (truncated). */
 	function queuedLabel(item: { trigger?: string; planMode?: boolean; reviewer?: ActiveReviewerInfo }): string {
-		if (item.reviewer) return `Critique: ${item.reviewer.name}`;
+		if (item.reviewer) return t('app.history.critique', { name: item.reviewer.name });
 		const text = item.trigger?.trim();
-		if (!text) return 'Review the docs';
+		if (!text) return t('app.history.reviewDocs');
 		const oneLine = text.replace(/\s+/g, ' ');
-		const prefix = item.planMode ? 'Plan: ' : '';
+		const prefix = item.planMode ? t('app.history.planPrefix') : '';
 		return prefix + (oneLine.length > 90 ? oneLine.slice(0, 90) + '…' : oneLine);
 	}
 	function queuedKind(item: { trigger?: string; planMode?: boolean; reviewer?: ActiveReviewerInfo }): QueuedPreview['kind'] {
@@ -289,7 +290,7 @@
 		for (const r of proposedRulesList) {
 			pushToast({
 				kind: 'rule',
-				title: 'Agent proposed a rule',
+				title: t('app.toast.ruleTitle'),
 				body: r.exampleViolation ? `${r.text}\n\nViolation it caught: "${r.exampleViolation}"` : r.text,
 				refId: r.id
 			});
@@ -297,7 +298,7 @@
 		for (const h of proposedHooksList) {
 			pushToast({
 				kind: 'hook',
-				title: 'Agent proposed a hook',
+				title: t('app.toast.hookTitle'),
 				body: `${h.event}${h.matcher ? ` · ${h.matcher}` : ''} → ${h.command}`,
 				refId: h.id
 			});
@@ -739,7 +740,7 @@ When you're done, delete this file from the Files pane.
 			if (res.status !== 409) {
 				pushToast({
 					kind: 'error',
-					title: 'Could not create the sample',
+					title: t('app.toast.sampleFailed'),
 					body: await res.text().catch(() => `Request failed (${res.status}).`),
 					refId: 'sample-create'
 				});
@@ -790,7 +791,7 @@ When you're done, delete this file from the Files pane.
 		} catch (err) {
 			pushToast({
 				kind: 'error',
-				title: 'Download failed',
+				title: t('app.toast.downloadFailed'),
 				body: err instanceof Error ? err.message : String(err),
 				refId: 'download-current-file'
 			});
@@ -812,8 +813,8 @@ When you're done, delete this file from the Files pane.
 			type: 'notification',
 			timestamp: Date.now(),
 			text: workspaceRoot
-				? `Workspace path copied: ${workspaceRoot}`
-				: 'Workspace path is not available yet.',
+				? t('app.workspace.copied', { path: workspaceRoot })
+				: t('app.workspace.unavailable'),
 			priority: 'low'
 		});
 	}
@@ -825,7 +826,7 @@ When you're done, delete this file from the Files pane.
 		pushHistory({
 			type: 'notification',
 			timestamp: Date.now(),
-			text: `DocWriter serves one folder per server: ${workspaceRoot || '(current workspace)'}. To switch, quit DocWriter, then relaunch it in the folder you want — for example, run \`npx docwriter .\` inside that folder. Files and agent history stay with their own folder.`,
+			text: t('app.workspace.switchExplain', { path: workspaceRoot || t('menu.currentWorkspace') }),
 			priority: 'high'
 		});
 	}
@@ -1032,8 +1033,8 @@ When you're done, delete this file from the Files pane.
 		if (entry.internal) {
 			pushToast({
 				kind: 'error',
-				title: 'Not a document',
-				body: 'This is DocWriter state, not a writing file. You can inspect or back it up from disk, but it cannot be edited as a tab.',
+				title: t('app.toast.notDocumentTitle'),
+				body: t('app.toast.notDocumentBody'),
 				refId: 'internal-file:' + entry.path
 			});
 			return;
@@ -1044,8 +1045,8 @@ When you're done, delete this file from the Files pane.
 		if (entry.binary) {
 			pushToast({
 				kind: 'error',
-				title: 'Can’t open this file',
-				body: `“${entry.name}” is a binary file. DocWriter edits plain text — convert it to Markdown or text first.`,
+				title: t('app.toast.openFailedTitle'),
+				body: t('app.toast.binaryBody', { name: entry.name }),
 				refId: 'binary-file:' + entry.path
 			});
 			return;
@@ -1122,13 +1123,13 @@ When you're done, delete this file from the Files pane.
 			pushHistory({
 				type: 'user_action',
 				timestamp: Date.now(),
-				description: 'Paused the agent'
+				description: t('app.history.pausedAgent')
 			});
 		} else {
 			pushHistory({
 				type: 'user_action',
 				timestamp: Date.now(),
-				description: 'Resumed the agent'
+				description: t('app.history.resumedAgent')
 			});
 		}
 		void persistAgentSettings(next);
@@ -1252,17 +1253,12 @@ When you're done, delete this file from the Files pane.
 	 * a Claude Code terminal session — not in the DocWriter UI. */
 	function authRecoveryHint(providerId: string): string {
 		if (providerId === 'claude') {
-			return [
-				'In a terminal on this computer:',
-				'1. Enter claude and wait for the session to start',
-				'2. Type /login and finish the browser sign-in',
-				'3. Retry here (Settings → AI providers should show Using login; leave the Anthropic key empty)'
-			].join('\n');
+			return `${t('app.auth.recoveryTitle')}\n${t('app.auth.recoveryClaude')}`;
 		}
 		if (providerId === 'codex') {
-			return 'Re-run your Codex CLI login in a terminal, or paste a key under Settings → AI providers.';
+			return t('app.auth.recoveryCodex');
 		}
-		return 'Re-authenticate this provider, then try again. See Settings → AI providers.';
+		return t('app.auth.recoveryGeneric');
 	}
 
 	function isSkippableWhenQueued(trigger?: string): boolean {
@@ -1301,7 +1297,7 @@ When you're done, delete this file from the Files pane.
 				pushHistory({
 					type: 'notification',
 					timestamp: Date.now(),
-					text: `AI is not connected for ${routeName}. Use “Add provider” in AI settings to add a key or sign in; automatic checks stay paused until then.`,
+					text: t('app.auth.unavailable', { route: routeName }),
 					priority: 'high'
 				});
 			}
@@ -1340,7 +1336,7 @@ When you're done, delete this file from the Files pane.
 					pushHistory({
 						type: 'notification',
 						timestamp: Date.now(),
-						text: 'No writing references are active. Add examples from the header if you want the agent to learn a specific style.',
+						text: t('app.history.noReferences'),
 						priority: 'low'
 					});
 				})
@@ -1366,7 +1362,7 @@ When you're done, delete this file from the Files pane.
 					pushHistory({
 						type: 'notification',
 						timestamp: Date.now(),
-						text: 'Latest local edits are still syncing to the server. Try again in a moment.',
+						text: t('app.history.syncPending'),
 						priority: 'high'
 					});
 					submitInFlight = false;
@@ -1385,7 +1381,7 @@ When you're done, delete this file from the Files pane.
 		pushHistory({
 			type: 'user_action',
 			timestamp: Date.now(),
-			description: reviewer ? `${reviewer.name} critique pass` : shortDescription(trigger),
+			description: reviewer ? t('app.history.critiquePass', { name: reviewer.name }) : shortDescription(trigger),
 			quote: feedbackQuoteMatch?.[1]
 		});
 
@@ -1410,12 +1406,17 @@ When you're done, delete this file from the Files pane.
 				pushHistory({
 					type: 'assistant_text',
 					timestamp: Date.now(),
-					text: `Agent stopped responding (no output for ${Math.round(RENDER_SILENCE_MS / 1000)}s).`
+					text: t('app.history.agentStopped', {
+						seconds: Math.round(RENDER_SILENCE_MS / 1000)
+					})
 				});
 				pushToast({
 					kind: 'error',
-					title: 'Agent stopped responding',
-					body: `No output for ${Math.round(RENDER_SILENCE_MS / 1000)} seconds. Check the provider connection or credentials, then retry.\n\n${authRecoveryHint(currentProvider)}`,
+					title: t('app.toast.agentStoppedTitle'),
+					body: t('app.toast.agentStoppedBody', {
+						seconds: Math.round(RENDER_SILENCE_MS / 1000),
+						hint: authRecoveryHint(currentProvider)
+					}),
 					refId: 'stalled:' + renderStart
 				});
 				currentAbort?.abort();
@@ -1688,7 +1689,7 @@ When you're done, delete this file from the Files pane.
 							pushHistory({
 								type: 'user_action',
 								timestamp: Date.now(),
-								description: 'Agent ran and made no edits'
+								description: t('app.history.agentNoEdits')
 							});
 						} else {
 							agentHistory.update((h) => {
@@ -1830,11 +1831,11 @@ When you're done, delete this file from the Files pane.
 						});
 					} else if (event === 'error') {
 						success = false;
-						const errText = String(parsed.error ?? 'Unknown error');
+						const errText = String(parsed.error ?? t('app.errors.unknown'));
 						pushHistory({
 							type: 'assistant_text',
 							timestamp: Date.now(),
-							text: `Error: ${errText}`
+							text: t('app.history.error', { message: errText })
 						});
 						// Errors buried in the collapsed history pane are
 						// effectively silent — surface a sticky toast too. Keyed
@@ -1844,7 +1845,7 @@ When you're done, delete this file from the Files pane.
 						const isAuthError = /auth|401|oauth|credential|api key/i.test(errText);
 						pushToast({
 							kind: 'error',
-							title: isAuthError ? 'Agent auth failed' : 'Agent run failed',
+							title: isAuthError ? t('app.toast.authFailed') : t('app.toast.runFailed'),
 							body: isAuthError
 								? `${errText}\n\n${authRecoveryHint(provider)}`
 								: errText,
@@ -1878,7 +1879,9 @@ When you're done, delete this file from the Files pane.
 				pushHistory({
 					type: 'assistant_text',
 					timestamp: Date.now(),
-					text: `Render failed after ${Math.round((Date.now() - renderStart) / 100) / 10}s.`
+					text: t('app.history.renderFailed', {
+						seconds: Math.round((Date.now() - renderStart) / 100) / 10
+					})
 				});
 			}
 			let next = queuedSubmissions[0];
@@ -1930,7 +1933,7 @@ When you're done, delete this file from the Files pane.
 		const synced = await editorRef?.flushAutosave();
 		if (synced === false) {
 			if (opts?.requireSynced) {
-				throw new Error('Latest local edits are still syncing to the server. Try again in a moment.');
+				throw new Error(t('app.history.syncPending'));
 			}
 			// Reject / dismiss revert marks and stay available even when the
 			// sync gate can't settle — a wedged WebSocket used to freeze the
@@ -1988,7 +1991,10 @@ When you're done, delete this file from the Files pane.
 		pushHistory({
 			type: 'notification',
 			timestamp: Date.now(),
-			text: `${kind} failed: ${(e as Error).message}`,
+			text: t('app.failed.action', {
+				action: kind === 'Accept' ? t('app.failed.accept') : t('app.failed.reject'),
+				message: (e as Error).message
+			}),
 			priority: 'high'
 		});
 	}
@@ -2011,7 +2017,11 @@ When you're done, delete this file from the Files pane.
 			// Small-win celebration: flash a sage halo on the accepted text.
 			for (const c of summary.changes) if (c.after) editorRef?.flashAcceptedRange(c.after);
 			const msg = 'Accepted 1 agent edit';
-			pushHistory({ type: 'user_action', timestamp: Date.now(), description: msg });
+			pushHistory({
+				type: 'user_action',
+				timestamp: Date.now(),
+				description: t('app.history.acceptedOne')
+			});
 			if (!options?.skipFollowup) void submit(msg);
 		} catch (e) {
 			failed('Accept', e);
@@ -2034,7 +2044,11 @@ When you're done, delete this file from the Files pane.
 			for (const p of proposals) for (const c of p.changes) if (c.after) editorRef?.flashAcceptedRange(c.after);
 			const n = data.count ?? proposals.length;
 			const msg = `Accepted all ${n} agent edit${n === 1 ? '' : 's'}`;
-			pushHistory({ type: 'user_action', timestamp: Date.now(), description: msg });
+			pushHistory({
+				type: 'user_action',
+				timestamp: Date.now(),
+				description: t('app.history.acceptedAll', { count: n })
+			});
 			void submit(msg);
 		} catch (e) {
 			failed('Accept', e);
@@ -2089,7 +2103,11 @@ When you're done, delete this file from the Files pane.
 			});
 			if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
 			if (!options?.silent) {
-				pushHistory({ type: 'user_action', timestamp: Date.now(), description: 'Rejected 1 agent edit' });
+				pushHistory({
+					type: 'user_action',
+					timestamp: Date.now(),
+					description: t('app.history.rejectedOne')
+				});
 			}
 		} catch (e) {
 			failed('Reject', e);
@@ -2114,7 +2132,7 @@ When you're done, delete this file from the Files pane.
 			pushHistory({
 				type: 'user_action',
 				timestamp: Date.now(),
-				description: `Rejected all ${n} agent edit${n === 1 ? '' : 's'}`
+				description: t('app.history.rejectedAll', { count: n })
 			});
 		} catch (e) {
 			failed('Reject', e);
@@ -2157,7 +2175,7 @@ When you're done, delete this file from the Files pane.
 		pushHistory({
 			type: 'user_action',
 			timestamp: Date.now(),
-			description: `Accepted rule: "${proposal.text}"`
+			description: t('app.history.acceptedRule', { text: proposal.text })
 		});
 	}
 
@@ -2172,7 +2190,7 @@ When you're done, delete this file from the Files pane.
 			pushHistory({
 				type: 'user_action',
 				timestamp: Date.now(),
-				description: `Rejected rule: "${proposal.text}"`
+				description: t('app.history.rejectedRule', { text: proposal.text })
 			});
 		}
 	}
@@ -2215,7 +2233,7 @@ When you're done, delete this file from the Files pane.
 			pushHistory({
 				type: 'user_action',
 				timestamp: Date.now(),
-				description: `Accepted hook: ${proposal.event} — ${proposal.command}`
+				description: t('app.history.acceptedHook', { event: proposal.event, command: proposal.command })
 			});
 		} catch (e) {
 			console.error('Failed to save proposed hook:', e);
@@ -2246,7 +2264,7 @@ When you're done, delete this file from the Files pane.
 				pushHistory({
 					type: 'notification',
 					timestamp: Date.now(),
-					text: `Failed to send answer to agent (${res.status}). The question may have timed out.`,
+					text: t('app.toast.answerFailed', { status: res.status }),
 					priority: 'high'
 				});
 				return;
@@ -2256,7 +2274,7 @@ When you're done, delete this file from the Files pane.
 			pushHistory({
 				type: 'notification',
 				timestamp: Date.now(),
-				text: 'Failed to send answer to agent (network error).',
+				text: t('app.toast.answerNetwork'),
 				priority: 'high'
 			});
 			return;
@@ -2265,8 +2283,8 @@ When you're done, delete this file from the Files pane.
 			type: 'user_action',
 			timestamp: Date.now(),
 			description: declined
-				? 'Declined question (no response)'
-				: `Answered: ${values.join(' · ')}`
+				? t('app.history.declinedQuestion')
+				: t('app.history.answered', { answers: values.join(' · ') })
 		});
 	}
 
@@ -2282,7 +2300,7 @@ When you're done, delete this file from the Files pane.
 		pushHistory({
 			type: 'user_action',
 			timestamp: Date.now(),
-			description: 'Approved plan — running it'
+			description: t('app.history.approvedPlan')
 		});
 		void submit(proposal.originalMessage || undefined, { planMode: false });
 	}
@@ -2292,7 +2310,7 @@ When you're done, delete this file from the Files pane.
 		pushHistory({
 			type: 'user_action',
 			timestamp: Date.now(),
-			description: 'Dismissed plan'
+			description: t('app.history.dismissedPlan')
 		});
 	}
 
@@ -2309,7 +2327,7 @@ When you're done, delete this file from the Files pane.
 		pushHistory({
 			type: 'user_action',
 			timestamp: Date.now(),
-			description: `Rejected plan with feedback: ${feedback}`
+			description: t('app.history.rejectedPlan', { feedback })
 		});
 		const revisedMessage = [
 			proposal.originalMessage || 'Propose a plan.',
@@ -2337,7 +2355,7 @@ When you're done, delete this file from the Files pane.
 			pushHistory({
 				type: 'user_action',
 				timestamp: Date.now(),
-				description: `Rejected hook: ${proposal.command}`
+				description: t('app.history.rejectedHook', { command: proposal.command })
 			});
 		}
 	}
@@ -2391,7 +2409,11 @@ When you're done, delete this file from the Files pane.
 			pendingPlanProposals.set([]);
 			recentActions.set([]);
 			actionUsageCounts.set({});
-			pushHistory({ type: 'user_action', timestamp: Date.now(), description: 'Started new session' });
+			pushHistory({
+				type: 'user_action',
+				timestamp: Date.now(),
+				description: t('app.history.startedSession')
+			});
 		} catch (e) {
 			console.error('New session failed:', e);
 		}
@@ -2627,56 +2649,56 @@ When you're done, delete this file from the Files pane.
 
 	const menus = $derived<MenuSpec[]>([
 		{
-			label: 'File',
+			label: t('menu.file'),
 			items: [
 				{
 					kind: 'action' as const,
-					label: 'New file…',
+					label: t('menu.newFile'),
 					onClick: () => fileTreeRef?.newFile?.()
 				},
 				{
 					kind: 'action' as const,
-					label: 'New folder…',
+					label: t('menu.newFolder'),
 					onClick: () => fileTreeRef?.newFolder?.()
 				},
 				{
 					kind: 'action' as const,
-					label: 'Open file…',
+					label: t('menu.openFile'),
 					onClick: () => openFilePicker()
 				},
 				{ kind: 'divider' as const },
 				{
 					kind: 'action' as const,
-					label: 'Download current file',
+					label: t('menu.downloadCurrent'),
 					disabled: !activeTabFilePath,
 					onClick: () => void downloadCurrentFile()
 				},
 				{
 					kind: 'action' as const,
-					label: 'Preview in window',
+					label: t('menu.previewWindow'),
 					disabled: !activeTabFilePath,
 					onClick: () => previewActiveFile()
 				},
 				{ kind: 'divider' as const },
 				{
 					kind: 'submenu' as const,
-					label: 'Workspace',
+					label: t('menu.workspace'),
 					items: [
 						{
 							kind: 'action' as const,
-							label: workspaceRoot || 'Current workspace',
+							label: workspaceRoot || t('menu.currentWorkspace'),
 							disabled: true,
 							onClick: () => {}
 						},
 						{
 							kind: 'action' as const,
-							label: 'Copy workspace path',
+							label: t('menu.copyWorkspacePath'),
 							disabled: !workspaceRoot,
 							onClick: () => copyWorkspacePath()
 						},
 						{
 							kind: 'action' as const,
-							label: 'Switch workspace…',
+							label: t('menu.switchWorkspace'),
 							onClick: () => explainWorkspaceSwitch()
 						}
 					]
@@ -2684,7 +2706,7 @@ When you're done, delete this file from the Files pane.
 				{ kind: 'divider' as const },
 				{
 					kind: 'action' as const,
-					label: 'Import feedback…',
+					label: t('menu.importFeedback'),
 					onClick: () => {
 						feedbackImportDialogOpen = true;
 					}
@@ -2692,7 +2714,7 @@ When you're done, delete this file from the Files pane.
 				{ kind: 'divider' as const },
 				{
 					kind: 'action' as const,
-					label: 'Close tab',
+					label: t('menu.closeTab'),
 					disabled: !activeTabFilePath,
 					onClick: () => {
 						const id = getCurrentActiveTab();
@@ -2701,7 +2723,7 @@ When you're done, delete this file from the Files pane.
 				},
 				{
 					kind: 'action' as const,
-					label: 'Close all tabs',
+					label: t('menu.closeAllTabs'),
 					disabled: $tabs.length === 0,
 					onClick: () => void closeAllTabs()
 				}
@@ -2839,6 +2861,7 @@ When you're done, delete this file from the Files pane.
 			if (typeof data.theme === 'string') {
 				selectedTheme.set(data.theme);
 			}
+			initLocale(data.locale);
 		} catch (e) {
 			console.error('Failed to restore session state:', e);
 		}
@@ -2918,8 +2941,8 @@ When you're done, delete this file from the Files pane.
 				type: 'notification',
 				timestamp: Date.now(),
 				text: connected
-					? `Reconnected to the server for ${tabId}.`
-					: `Lost the live connection to the server for ${tabId}. Typing and the agent's proposals will not sync until it reconnects — check the terminal running DocWriter, then reload if this persists.`,
+					? t('app.history.reconnected', { tabId })
+					: t('app.history.disconnected', { tabId }),
 				priority: connected ? 'low' : 'high'
 			});
 		});
@@ -3565,8 +3588,8 @@ When you're done, delete this file from the Files pane.
 			/>
 			<button
 				class="settings-gear"
-				title="Settings"
-				aria-label="Settings"
+				title={t('settings.title')}
+				aria-label={t('settings.title')}
 				onclick={() => openSettings()}
 			>
 				<SettingsIcon size={15} />
@@ -3575,8 +3598,7 @@ When you're done, delete this file from the Files pane.
 	</header>
 
 	<div class="narrow-hint" role="note">
-		Narrow window — panels open as bottom sheets and the comment gutter is hidden. Widen above
-		900px for the full layout.
+		{t('app.narrowHint')}
 	</div>
 
 	{#if ReferenceCalibrationDialog}
@@ -3598,18 +3620,20 @@ When you're done, delete this file from the Files pane.
 					<button
 						class="sidebar-toggle"
 						class:on={filesVisible}
-						title={filesVisible ? 'Hide file list' : 'Show file list'}
-						aria-label={filesVisible ? 'Hide file list' : 'Show file list'}
+						title={filesVisible ? t('app.sidebar.hideFiles') : t('app.sidebar.showFiles')}
+						aria-label={filesVisible ? t('app.sidebar.hideFiles') : t('app.sidebar.showFiles')}
 						aria-pressed={filesVisible}
 						onclick={() => showFilesPane.update((v) => !v)}
 					>
 						<FilesIcon size={14} />
 					</button>
-					<span class="sidebar-title">{filesVisible ? 'Files & outline' : 'Outline'}</span>
+					<span class="sidebar-title"
+					>{filesVisible ? t('app.sidebar.filesOutline') : t('app.sidebar.outline')}</span
+				>
 					<button
 						class="sidebar-collapse"
-						title="Hide sidebar"
-						aria-label="Hide sidebar"
+						title={t('app.sidebar.hide')}
+						aria-label={t('app.sidebar.hide')}
 						onclick={() => showSidebar.set(false)}
 					>
 						<PanelLeftClose size={14} />
@@ -3640,8 +3664,8 @@ When you're done, delete this file from the Files pane.
 		<div class="sidebar-rail">
 			<button
 				class="rail-btn"
-				title="Show sidebar"
-				aria-label="Show sidebar"
+				title={t('app.sidebar.show')}
+				aria-label={t('app.sidebar.show')}
 				onclick={() => showSidebar.set(true)}
 			>
 				<PanelLeftOpen size={14} />
@@ -3650,7 +3674,7 @@ When you're done, delete this file from the Files pane.
 		{/if}
 		<main class="center-pane">
 			<div class="source-preview-layout" class:split-preview-open={splitPreviewOpen} bind:this={splitLayoutEl}>
-				<section class="source-workspace" class:line-numbers-off={!lineNumbersOn} aria-label="Source editor">
+				<section class="source-workspace" class:line-numbers-off={!lineNumbersOn} aria-label={t('app.editor.sourceAria')}>
 					{#if docLoaded && activeTabFilePath}
 						{#key activeTabFilePath}
 						<AgentModal
@@ -3663,7 +3687,7 @@ When you're done, delete this file from the Files pane.
 							{#if PdfViewerPane}
 								<PdfViewerPane path={activeTabFilePath} />
 							{:else}
-								<div class="pane-loading">Loading PDF viewer…</div>
+								<div class="pane-loading">{t('app.pdf.loading')}</div>
 							{/if}
 						{:else}
 							<TiptapEditor
@@ -3684,35 +3708,34 @@ When you're done, delete this file from the Files pane.
 						{/key}
 					{:else if docLoaded}
 						<div class="empty-editor-state">
-							<div class="empty-editor-title">Start writing</div>
+							<div class="empty-editor-title">{t('app.empty.title')}</div>
 							<div class="empty-editor-copy">
-								DocWriter keeps every change automatically. Pick one of these to get a page
-								open.
+								{t('app.empty.copy')}
 							</div>
 							<div class="empty-editor-actions">
 								<button
 									class="empty-editor-btn primary"
 									onclick={() => fileTreeRef?.newFile?.()}
 								>
-									New file
+									{t('app.empty.newFile')}
 								</button>
 								<button class="empty-editor-btn" onclick={() => openFilePicker()}>
-									Open a file…
+									{t('app.empty.openFile')}
 								</button>
 								<button class="empty-editor-btn" onclick={() => void createSampleDocument()}>
-									Try a sample
+									{t('app.empty.sample')}
 								</button>
 							</div>
 							<ol class="empty-editor-steps">
-								<li>Write — there is no Save button; changes are kept as you type.</li>
-								<li>Select text to leave a comment, or press the Agent pill to review.</li>
-								<li>Use File → Download current file for a plain-text copy.</li>
+								<li>{t('app.empty.step1')}</li>
+								<li>{t('app.empty.step2')}</li>
+								<li>{t('app.empty.step3')}</li>
 							</ol>
 							{#if $aiConfigLoaded && !aiRouteConfigured}
 								<div class="empty-editor-note">
-									AI is not connected yet, so the agent stays idle.
+									{t('app.empty.aiNote')}
 									<button class="empty-editor-link" onclick={() => openSettings('ai')}>
-										Set up AI
+										{t('app.empty.setupAi')}
 									</button>
 								</div>
 							{/if}
@@ -3723,22 +3746,29 @@ When you're done, delete this file from the Files pane.
 							<span
 								class="status-item"
 								title={syncConnected
-									? 'Live sync with the local server'
-									: 'Lost the live connection — changes sync after reconnecting'}
+									? t('app.status.liveSync')
+									: t('app.status.lostSync')}
 							>
 								<span class="status-dot" class:offline={!syncConnected}></span>
-								{syncConnected ? 'Connected' : 'Reconnecting'}
+								{syncConnected ? t('app.status.connected') : t('app.status.reconnecting')}
 							</span>
 							<span class="status-sep" aria-hidden="true">·</span>
-							<span class="status-item">{saveState === 'saving' ? 'Saving…' : 'Saved'}</span>
+							<span class="status-item"
+								>{saveState === 'saving' ? t('app.status.saving') : t('app.status.saved')}</span
+							>
 							{#if !activeTabIsPdf}
 								<span class="status-sep" aria-hidden="true">·</span>
 								<span class="status-item"
-									>{editorWords.toLocaleString()}
-									{editorWords === 1 ? 'word' : 'words'}</span
+									>{tn('app.status.words', editorWords, {
+										count: editorWords.toLocaleString(getLocale())
+									})}</span
 								>
 								<span class="status-sep" aria-hidden="true">·</span>
-								<span class="status-item">{editorChars.toLocaleString()} chars</span>
+								<span class="status-item"
+									>{t('app.status.chars', {
+										count: editorChars.toLocaleString(getLocale())
+									})}</span
+								>
 							{/if}
 							<span class="status-style">
 								<ReferenceStatusPill
@@ -3751,8 +3781,10 @@ When you're done, delete this file from the Files pane.
 											timestamp: Date.now(),
 											text:
 												unresolvedCount > 0
-													? `Your style analysis finished. ${unresolvedCount} propositions are waiting. Open "Calibrate your style" to review them.`
-													: 'Your style analysis finished. Open "Calibrate your style" to see the new guidance.',
+													? tn('app.status.styleFinished', unresolvedCount, {
+															count: unresolvedCount
+														})
+													: t('app.status.styleFinishedNone'),
 											priority: 'high'
 										});
 									}}
@@ -3765,13 +3797,13 @@ When you're done, delete this file from the Files pane.
 					<PanelResizer onResize={resizeSplitPreview} />
 					<aside
 						class="split-preview-pane"
-						aria-label="PDF preview"
+						aria-label={t('app.preview.aria')}
 						style:--split-preview-width="{splitPreviewWidth}px"
 					>
 						{#if PdfViewerPane}
 							<PdfViewerPane path={splitPreviewPath} />
 						{:else}
-							<div class="pane-loading">Loading preview…</div>
+							<div class="pane-loading">{t('app.preview.loading')}</div>
 						{/if}
 					</aside>
 				{/if}
@@ -4059,15 +4091,17 @@ When you're done, delete this file from the Files pane.
 		background: var(--accent-bg);
 		border-color: var(--accent-light);
 	}
-	/* When the sidebar is collapsed, a 16px hover rail is all that remains;
-	 * hovering it reveals the restore button. */
+	/* When the sidebar is collapsed, a slim rail stays on the left edge. The
+	 * restore button used to be opacity:0 until the pointer entered the exact
+	 * 16px strip, which made the sidebar look unrecoverable — keep it visible. */
 	.sidebar-rail {
 		position: relative;
-		flex: 0 0 16px;
-		width: 16px;
+		flex: 0 0 20px;
+		width: 20px;
 		min-height: 0;
 		display: flex;
 		justify-content: center;
+		align-items: flex-start;
 		padding-top: 10px;
 	}
 	.sidebar-rail:hover {
@@ -4082,14 +4116,15 @@ When you're done, delete this file from the Files pane.
 		border: 0;
 		border-radius: 5px;
 		background: none;
-		color: var(--text-faint);
+		color: var(--text-muted);
 		cursor: pointer;
-		opacity: 0;
-		transition: opacity 0.12s ease;
+		opacity: 0.8;
+		transition: opacity 0.12s ease, color 0.12s ease;
 	}
 	.sidebar-rail:hover .rail-btn,
 	.rail-btn:focus-visible {
 		opacity: 1;
+		color: var(--text);
 	}
 	.rail-btn:hover {
 		background: var(--bg-hover);

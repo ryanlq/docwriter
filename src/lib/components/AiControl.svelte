@@ -2,6 +2,7 @@
 	import { Check, ChevronDown, ChevronRight } from 'lucide-svelte';
 	import type { Reviewer } from '$lib/shared/reviewers';
 	import { shortModelLabel } from '$lib/shared/ai-config';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	export interface ChipRoute {
 		key: string;
@@ -67,7 +68,7 @@
 	let rootEl: HTMLDivElement | null = $state(null);
 
 	const active = $derived(routes.find((r) => r.key === currentRouteKey) ?? null);
-	const activeLabel = $derived(active?.label ?? 'No AI route');
+	const activeLabel = $derived(active?.label ?? t('aiChip.noRoute'));
 	const activeModel = $derived(active?.model ?? '');
 	const chipLabel = $derived(
 		active?.model ? `${activeLabel} · ${shortModelLabel(active.model)}` : activeLabel
@@ -76,11 +77,12 @@
 		providerConfigured === false ? 'unconfigured' : providerConfigured === null ? 'checking' : 'ready'
 	);
 	const statusLine = $derived.by(() => {
-		if (!active) return 'No route selected · open AI providers to connect one';
-		if (providerConfigured === false) return `Not connected · ${criticCount} built-in critics`;
-		if (providerConfigured === null) return `Checking connection · ${criticCount} built-in critics`;
-		const custom = customCriticCount > 0 ? ` · ${customCriticCount} custom` : '';
-		return `Connected · ${criticCount} built-in critics${custom}`;
+		if (!active) return t('aiChip.noRouteTip');
+		if (providerConfigured === false) return t('aiChip.notConnected', { count: criticCount });
+		if (providerConfigured === null) return t('aiChip.checking', { count: criticCount });
+		return customCriticCount > 0
+			? t('aiChip.connectedCustom', { count: criticCount, custom: customCriticCount })
+			: t('aiChip.connected', { count: criticCount });
 	});
 
 	function openPanel() {
@@ -130,7 +132,7 @@
 		onclick={() => (open ? close() : openPanel())}
 		aria-haspopup="menu"
 		aria-expanded={open}
-		title={`${activeLabel}${activeModel ? ` · ${activeModel}` : ''}${providerConfigured === false ? ' — no API key or saved login' : ''}`}
+		title={`${activeLabel}${activeModel ? ` · ${activeModel}` : ''}${providerConfigured === false ? t('aiChip.noKeyTip') : ''}`}
 	>
 		<span class="chip-dot {dotTone}" aria-hidden="true"></span>
 		<span class="chip-label">{chipLabel}</span>
@@ -147,11 +149,11 @@
 					</div>
 					<div class="summary-sub">{statusLine}</div>
 					{#if providerConfigured === false}
-						<button class="connect" onclick={() => closeAnd(onConnect)}>Connect this route…</button>
+						<button class="connect" onclick={() => closeAnd(onConnect)}>{t('aiChip.connectRoute')}</button>
 					{/if}
 				</div>
 
-				<div class="section-label">Routes</div>
+				<div class="section-label">{t('aiChip.routes')}</div>
 				{#each routes as route (route.key)}
 					<button
 						class="route"
@@ -164,22 +166,22 @@
 						</span>
 						<span class="route-main">
 							<span class="route-label">{route.label}</span>
-							<span class="route-model">{route.model ? shortModelLabel(route.model) : 'Choose a model…'}</span>
+							<span class="route-model">{route.model ? shortModelLabel(route.model) : t('aiChip.chooseModel')}</span>
 						</span>
-						{#if route.key === currentRouteKey}<span class="active-tag">Active</span>{/if}
+						{#if route.key === currentRouteKey}<span class="active-tag">{t('aiChip.active')}</span>{/if}
 					</button>
 				{/each}
 				{#if routes.length === 0}
-					<div class="empty">No routes yet. Add a provider to get started.</div>
+					<div class="empty">{t('aiChip.noRoutes')}</div>
 				{/if}
 
 				{#if suggested.length > 0}
-					<div class="section-label">Not connected</div>
+					<div class="section-label">{t('aiChip.notConnectedSection')}</div>
 					{#each suggested as item (item.type)}
 						<div class="suggested">
 							<span class="suggested-label">{item.label}</span>
 							<button class="mini-connect" onclick={() => closeAnd(() => onConnectProvider(item.type))}>
-								Connect
+								{t('aiChip.connect')}
 							</button>
 						</div>
 					{/each}
@@ -187,35 +189,35 @@
 
 				<div class="divider" role="separator"></div>
 				<button class="row" role="menuitem" onclick={() => closeAnd(onWritingRules)}>
-					<span class="row-label">Writing rules…</span>
+					<span class="row-label">{t('aiChip.writingRules')}</span>
 					{#if ruleCount > 0}<span class="row-meta">{ruleCount}</span>{/if}
 				</button>
 				<button class="row" role="menuitem" onclick={() => closeAnd(onCalibrateStyle)}>
-					<span class="row-label">Calibrate your style…</span>
+					<span class="row-label">{t('aiChip.calibrate')}</span>
 				</button>
 				<button class="row" role="menuitem" onclick={() => (view = 'critique')}>
-					<span class="row-label">Critique pass</span>
+					<span class="row-label">{t('aiChip.critique')}</span>
 					<ChevronRight size={12} class="row-arrow" />
 				</button>
 
 				<div class="divider" role="separator"></div>
 				<button class="row" role="menuitem" onclick={() => closeAnd(onSessions)}>
-					<span class="row-label">Sessions…</span>
+					<span class="row-label">{t('aiChip.sessions')}</span>
 				</button>
 				<button class="row" role="menuitem" onclick={() => closeAnd(onExportStudyData)}>
-					<span class="row-label">Export study data</span>
+					<span class="row-label">{t('aiChip.export')}</span>
 				</button>
 
 				<div class="divider" role="separator"></div>
 				<button class="row" role="menuitem" onclick={() => closeAnd(onAiSettings)}>
-					<span class="row-label">Manage AI providers…</span>
+					<span class="row-label">{t('aiChip.manage')}</span>
 				</button>
 			{:else}
 				<div class="panel-head">
-					<button class="back" aria-label="Back" onclick={() => (view = 'menu')}>
+					<button class="back" aria-label={t('common.back')} onclick={() => (view = 'menu')}>
 						<ChevronRight size={14} class="flip" />
 					</button>
-					<span>Critique pass</span>
+					<span>{t('aiChip.critique')}</span>
 				</div>
 				{#each reviewers as r (r.id)}
 					<button class="row" role="menuitem" onclick={() => closeAnd(() => onCritique(r))}>
@@ -233,7 +235,7 @@
 					}}
 				>
 					<span class="row-check"></span>
-					<span class="row-label">New reviewer…</span>
+					<span class="row-label">{t('aiChip.newReviewer')}</span>
 				</button>
 			{/if}
 		</div>

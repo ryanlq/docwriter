@@ -12,6 +12,7 @@
 	import ReviewerMascot from './ReviewerMascot.svelte';
 	import ShineBorder from './ShineBorder.svelte';
 	import { tooltip } from '$lib/actions/tooltip';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 	import { modEnterLabel } from '$lib/keyboard';
 
 	let transcriptOpen = $state(false);
@@ -145,14 +146,20 @@
 	 * folds in cost / token breakdown when the session has run at least
 	 * one round, so the cost stays accessible without cluttering the pill. */
 	let agentTooltip = $derived.by(() => {
-		const pauseHint = 'Double-click to pause or resume the agent.';
+		const pauseHint = t('history.pauseHint');
 		const action = paused
-			? `Agent paused — no auto-wake, Wake up, or chat messages until you resume. ${pauseHint}`
+			? t('history.tipPaused', { hint: pauseHint })
 			: rendering
-				? `Click to stop the agent and cancel any queued messages. ${pauseHint}`
-				: `Wake up the agent. It reviews the open files, reacts to any pending changes, and proposes edits or comments based on the current agency setting. ${pauseHint}`;
+				? t('history.tipRendering', { hint: pauseHint })
+				: t('history.tipIdle', { hint: pauseHint });
 		if (cost.rounds === 0) return action;
-		const costLine = `Session so far: ${formatCost(cost.totalCostUsd)} across ${cost.rounds} round${cost.rounds === 1 ? '' : 's'}. ${formatTokens(cost.inputTokens)} in, ${formatTokens(cost.outputTokens)} out, ${formatTokens(cost.cacheReadTokens)} cache read.`;
+		const costLine = tn('history.costLine', cost.rounds, {
+			cost: formatCost(cost.totalCostUsd),
+			count: cost.rounds,
+			input: formatTokens(cost.inputTokens),
+			output: formatTokens(cost.outputTokens),
+			cache: formatTokens(cost.cacheReadTokens)
+		});
 		return `${action}\n\n${costLine}`;
 	});
 
@@ -203,10 +210,10 @@
 		// Read nowTick so Svelte knows this function depends on it and
 		// recomputes templates that call it when the tick changes.
 		const elapsedMs = nowTick - ts;
-		if (elapsedMs < 5_000) return 'just now';
-		if (elapsedMs < 60_000) return `${Math.floor(elapsedMs / 1000)}s ago`;
-		if (elapsedMs < 3_600_000) return `${Math.floor(elapsedMs / 60_000)}m ago`;
-		if (elapsedMs < 86_400_000) return `${Math.floor(elapsedMs / 3_600_000)}h ago`;
+		if (elapsedMs < 5_000) return t('history.justNow');
+		if (elapsedMs < 60_000) return t('history.secondsAgo', { n: Math.floor(elapsedMs / 1000) });
+		if (elapsedMs < 3_600_000) return t('history.minutesAgo', { n: Math.floor(elapsedMs / 60_000) });
+		if (elapsedMs < 86_400_000) return t('history.hoursAgo', { n: Math.floor(elapsedMs / 3_600_000) });
 		return new Date(ts).toLocaleDateString();
 	}
 
@@ -226,7 +233,7 @@
 				/<(workspace_state|session_state|author_style|user_message|user_feedback)\b[^>]*>[\s\S]*?<\/\1>/gi,
 				''
 			)
-			.replace(/\bNo response requested\.?/gi, 'Nothing needed changing.')
+			.replace(/\bNo response requested\.?/gi, t('history.nothingChanged'))
 			.replace(/\n{3,}/g, '\n\n')
 			.trim();
 	}
@@ -234,20 +241,31 @@
 	/** Minimal-mode filter: keep user-facing conversation, actual file
 	 * mutations (Edit/Write tool calls), hook runs, and important status.
 	 * Hide intermediate tool noise and housekeeping actions. */
+	function escapeRegExp(text: string): string {
+		return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	}
+
 	function keepInMinimal(e: HistoryEntry): boolean {
 		if (e.type === 'user_action') {
 			// Drop the default / housekeeping descriptions that are just
-			// "agent woke up" signals with no real content.
+			// "agent woke up" signals with no real content. Compare against
+			// the active locale's strings so the minimal feed stays clean in
+			// both languages.
 			const d = e.description;
-			if (
-				d === 'Review documents & see if there’s anything to do' ||
-				d === 'Agent ran and made no edits' ||
-				d === 'Accepted agent\'s edit' ||
-				d === 'Rejected agent\'s edit' ||
-				/^Accepted (?:all )?\d+ agent edit/.test(d) ||
-				/^Rejected (?:all )?\d+ agent edit/.test(d)
-			) {
-				return false;
+			const exact = new Set([
+				t('app.history.defaultReview'),
+				t('app.history.agentNoEdits'),
+				t('app.history.acceptedOne'),
+				t('app.history.rejectedOne')
+			]);
+			if (exact.has(d)) return false;
+			const marker = '\u0000';
+			for (const key of ['app.history.acceptedAll', 'app.history.rejectedAll'] as const) {
+				const template = t(key, { count: marker });
+				const pattern = new RegExp(
+					'^' + template.split(marker).map(escapeRegExp).join('\\d+') + '$'
+				);
+				if (pattern.test(d)) return false;
 			}
 			return true;
 		}
@@ -292,14 +310,14 @@
 	 * "what the agent is currently responding to" — pin it at the top as
 	 * a highlighted card so the user always sees their in-flight prompt. */
 	type ExpandedView =
-		| { kind: 'assistant'; title: string; text: string; timestamp: number }
+		| { kind: 'assistant'; thinking: boolean; text: string; timestamp: number }
 		| null;
 	let expanded: ExpandedView = $state(null);
 
 	function expandAssistant(kind: 'text' | 'thinking', text: string, timestamp: number) {
 		expanded = {
 			kind: 'assistant',
-			title: kind === 'thinking' ? 'Agent thinking' : 'Agent message',
+			thinking: kind === 'thinking',
 			text: displayAssistantText(text),
 			timestamp
 		};
@@ -433,14 +451,14 @@
 							<Cat size={13} strokeWidth={1.8} />
 						{/if}
 					</span>
-					<span class="header-label">Agent</span>
+					<span class="header-label">{t('history.agent')}</span>
 					<span class="header-status" aria-hidden="true">
 						{#if paused}
-							<span class="paused-label">Paused</span>
+							<span class="paused-label">{t('history.paused')}</span>
 						{:else if rendering}
 							<span class="bounce-dots"><span>.</span><span>.</span><span>.</span></span>
 						{:else if countdown > 0}
-							<span class="countdown" title="Auto-wake in {countdown}s — click Wake up or press {modEnterLabel} in the editor to skip">{countdown}s</span>
+							<span class="countdown" title={t('history.autoWakeTitle', { seconds: countdown, key: modEnterLabel })}>{countdown}s</span>
 						{:else}
 							<span class="sleep-dots"><span>z</span><span>z</span><span>z</span></span>
 						{/if}
@@ -451,9 +469,15 @@
 		{#if cost.rounds > 0}
 			<span
 				class="session-stat"
-				use:tooltip={`Session so far: ${formatCost(cost.totalCostUsd)} across ${cost.rounds} round${cost.rounds === 1 ? '' : 's'}. ${formatTokens(cost.inputTokens)} in, ${formatTokens(cost.outputTokens)} out, ${formatTokens(cost.cacheReadTokens)} cache read.`}
+				use:tooltip={tn('history.costLine', cost.rounds, {
+					cost: formatCost(cost.totalCostUsd),
+					count: cost.rounds,
+					input: formatTokens(cost.inputTokens),
+					output: formatTokens(cost.outputTokens),
+					cache: formatTokens(cost.cacheReadTokens)
+				})}
 			>
-				{formatCost(cost.totalCostUsd)} · {cost.rounds} round{cost.rounds === 1 ? '' : 's'}
+				{tn('history.rounds', cost.rounds, { cost: formatCost(cost.totalCostUsd), count: cost.rounds })}
 			</span>
 		{/if}
 		{#if dock}
@@ -464,10 +488,8 @@
 						class:muted-on={muted}
 						onclick={onToggleMuted}
 						aria-pressed={muted}
-						aria-label={muted ? 'Unmute agent' : 'Mute agent'}
-						use:tooltip={muted
-							? 'Unmute the agent. Pending edits will show inline in the editor again.'
-							: 'Mute the agent. Pending edits remain in the comment gutter, but the green/red diff overlay stays hidden until you click a card.'}
+						aria-label={muted ? t('history.unmute') : t('history.mute')}
+						use:tooltip={muted ? t('history.unmuteTip') : t('history.muteTip')}
 					>
 						{#if muted}
 							<BellOff size={12} />
@@ -479,8 +501,8 @@
 				<button
 					class="header-pill-btn icon-only"
 					onclick={() => (transcriptOpen = true)}
-					aria-label="Transcript"
-					use:tooltip={'Open the current session transcript. Shows user messages, agent responses, tool calls, and tool results.'}
+					aria-label={t('history.transcriptAria')}
+					use:tooltip={t('history.transcriptTip')}
 				>
 					<ScrollText size={12} />
 				</button>
@@ -488,8 +510,8 @@
 				<button
 					class="header-pill-btn icon-only"
 					onclick={() => (onNewSession ? onNewSession() : agentHistory.set([]))}
-					aria-label="New session"
-					use:tooltip={"New agent session. Starts a fresh conversation with the agent. Workspace files, comment threads, rules, hooks, and settings all stay the same. Only the agent's conversation history resets."}
+					aria-label={t('history.newSession')}
+					use:tooltip={t('history.newSessionTip')}
 				>
 					<RotateCcw size={12} />
 				</button>
@@ -497,8 +519,8 @@
 					<button
 						class="header-pill-btn icon-only"
 						onclick={onCollapse}
-						aria-label="Collapse dock"
-						use:tooltip={'Collapse the agent dock to a pill.'}
+						aria-label={t('history.collapse')}
+						use:tooltip={t('history.collapseTip')}
 					>
 						<ChevronDown size={12} />
 					</button>
@@ -508,8 +530,8 @@
 	</div>
 
 	{#if queued.length > 0}
-		<div class="queue-strip" role="status" aria-label="Queued agent runs">
-			<span class="queue-strip-label">Queued ({queued.length})</span>
+		<div class="queue-strip" role="status" aria-label={t('history.queuedAria')}>
+			<span class="queue-strip-label">{t('history.queuedLabel', { count: queued.length })}</span>
 			{#each queued as item (item.id)}
 				<span class="queue-chip" data-kind={item.kind} title={item.label}>
 					<span class="queue-chip-text">{item.label}</span>
@@ -517,8 +539,8 @@
 						<button
 							type="button"
 							class="queue-chip-cancel"
-							aria-label="Cancel queued item: {item.label}"
-							use:tooltip={'Remove this queued run. It has not started yet.'}
+							aria-label={t('history.cancelQueued', { label: item.label })}
+							use:tooltip={t('history.cancelQueuedTip')}
 							onclick={() => onCancelQueued?.(item.id)}
 						>
 							<X size={9} />
@@ -534,7 +556,7 @@
 			<span class="reviewer-strip-face">
 				<ReviewerMascot icon={$activeReviewer.icon} size={13} />
 			</span>
-			<span><b>{$activeReviewer.name}</b> is reviewing the draft. Findings arrive as comments.</span>
+			<span>{t('history.reviewerStrip', { name: $activeReviewer.name })}</span>
 		</div>
 	{/if}
 
@@ -555,20 +577,20 @@
 					<div class="pinned-turn-quote" title={pinnedTurn.quote}>"{pinnedTurn.quote}"</div>
 				{/if}
 				<div class="pinned-turn-meta">
-					<span>you · agent is responding</span>
+					<span>{t('history.pinnedResponding')}</span>
 					<span>{relativeTime(pinnedTurn.timestamp)}</span>
 				</div>
 			</div>
 		{/if}
 		{#if rendering}
-			<div class="thinking-indicator" aria-label="Agent is working">
+			<div class="thinking-indicator" aria-label={t('history.agentWorking')}>
 				<span class="dot"></span>
 				<span class="dot"></span>
 				<span class="dot"></span>
 			</div>
 		{/if}
 		{#if displayed.length === 0}
-			<div class="empty">No activity yet. Wake up the agent to see what it does.</div>
+			<div class="empty">{t('history.empty')}</div>
 		{/if}
 		{#each displayed as entry, idx (((entry as { _key?: number })._key) ?? `${entry.timestamp}-${idx}`)}
 			<div
@@ -585,9 +607,7 @@
 							<User size={11} color="#9ca3af" />
 							<span class="user-text" class:quoted-desc={entry.description.startsWith('“')}>{entry.description}</span>
 							<span class="user-hint">
-								{changedCount === 1
-									? `1 file changed`
-									: `${changedCount} files changed`}
+								{tn('history.filesChanged', changedCount, { count: changedCount })}
 							</span>
 							<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 						</summary>
@@ -619,7 +639,7 @@
 				{#if entry.subagent}
 					<div class="entry subagent-call">
 						<span class="subagent-icon">🤖</span>
-						<span class="subagent-label">Subagent: {(entry.input as any)?.description || entry.tool_name}</span>
+						<span class="subagent-label">{t('history.subagent', { name: (entry.input as any)?.description || entry.tool_name })}</span>
 						<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 						{#if entry.durationMs}<span class="duration">{formatDuration(entry.durationMs)}</span>{/if}
 					</div>
@@ -629,13 +649,13 @@
 							<FileEdit size={11} color={entry.isError ? '#dc2626' : '#7c3aed'} />
 							<span class="tool-name">{entry.tool_name}</span>
 							<span class="tool-hint">{summarizeToolInput(entry.input)}</span>
-							{#if entry.isError}<span class="tool-error-badge">failed</span>{/if}
+							{#if entry.isError}<span class="tool-error-badge">{t('history.toolFailed')}</span>{/if}
 							<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 							{#if entry.durationMs}<span class="duration">{formatDuration(entry.durationMs)}</span>{/if}
 						</summary>
 						<pre class="tool-detail">{formatToolInput(entry.input)}</pre>
 						{#if entry.result}
-							<div class="tool-result-label">{entry.isError ? 'Error' : 'Result'}</div>
+							<div class="tool-result-label">{entry.isError ? t('history.errorLabel') : t('history.resultLabel')}</div>
 							<pre class="tool-result" class:tool-result-error={entry.isError}>{entry.result}</pre>
 						{/if}
 					</details>
@@ -648,8 +668,8 @@
 						<button
 							type="button"
 							class="expand-btn"
-							title="View full message"
-							aria-label="View full message"
+							title={t('history.viewFullMessage')}
+							aria-label={t('history.viewFullMessage')}
 							onclick={(e) => { e.preventDefault(); e.stopPropagation(); expandAssistant('text', entry.text, entry.timestamp); }}
 						>
 							<Maximize2 size={11} />
@@ -662,12 +682,12 @@
 				<details class="entry thinking-text">
 					<summary class="assistant-summary">
 						<Bot size={11} color="#6366f1" />
-						<span class="assistant-preview">Thinking: {assistantPreview(displayAssistantText(entry.text))}</span>
+						<span class="assistant-preview">{t('history.thinkingLabel')} {assistantPreview(displayAssistantText(entry.text))}</span>
 						<button
 							type="button"
 							class="expand-btn"
-							title="View full thinking"
-							aria-label="View full thinking"
+							title={t('history.viewFullThinking')}
+							aria-label={t('history.viewFullThinking')}
 							onclick={(e) => { e.preventDefault(); e.stopPropagation(); expandAssistant('thinking', entry.text, entry.timestamp); }}
 						>
 							<Maximize2 size={11} />
@@ -681,11 +701,11 @@
 					<Eye size={10} color="#6366f1" />
 					<span>
 						{#if entry.status === 'compacting'}
-							Compacting context
+							{t('history.statusCompacting')}
 						{:else if entry.status === 'requesting'}
-							Requesting model response
+							{t('history.statusRequesting')}
 						{:else}
-							Loop status updated
+							{t('history.statusLoop')}
 						{/if}
 						{#if entry.compactResult} · {entry.compactResult}{/if}
 						{#if entry.error} · {entry.error}{/if}
@@ -704,29 +724,29 @@
 					<span class="task-copy">
 						<span class="task-title">
 							{#if entry.phase === 'started'}
-								Subagent started
+								{t('history.phaseStarted')}
 							{:else if entry.phase === 'progress'}
-								Subagent progress
+								{t('history.phaseProgress')}
 							{:else if entry.phase === 'updated'}
-								Subagent updated
+								{t('history.phaseUpdated')}
 							{:else if entry.phase === 'completed'}
-								Subagent completed
+								{t('history.phaseCompleted')}
 							{:else if entry.phase === 'failed'}
-								Subagent failed
+								{t('history.phaseFailed')}
 							{:else}
-								Subagent stopped
+								{t('history.phaseStopped')}
 							{/if}
 						</span>
 						{#if entry.description}<span class="task-detail">{entry.description}</span>{/if}
 						{#if entry.summary}<span class="task-detail">{entry.summary}</span>{/if}
-						{#if entry.lastToolName}<span class="task-detail">Last tool: {entry.lastToolName}</span>{/if}
+						{#if entry.lastToolName}<span class="task-detail">{t('history.lastTool', { tool: entry.lastToolName })}</span>{/if}
 					</span>
 					<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 				</div>
 			{:else if entry.type === 'tool_progress'}
 				<div class="entry status-line tool-progress-line">
 					<FileEdit size={10} color="#7c3aed" />
-					<span>{entry.tool_name} running for {Math.max(1, Math.round(entry.elapsedSeconds))}s</span>
+					<span>{t('history.toolRunning', { tool: entry.tool_name, seconds: Math.max(1, Math.round(entry.elapsedSeconds)) })}</span>
 					<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 				</div>
 			{:else if entry.type === 'hook_run'}
@@ -736,7 +756,7 @@
 						<span class="hook-tag">{entry.event}</span>
 						<code class="hook-command">{entry.command}</code>
 						{#if entry.status === 'running'}
-							<span class="hook-running-tag">running…</span>
+							<span class="hook-running-tag">{t('history.hookRunning')}</span>
 						{:else if entry.exitCode !== undefined && entry.exitCode !== 0}
 							<span class="hook-exit-bad">exit {entry.exitCode}</span>
 						{:else if entry.status === 'done'}
@@ -751,7 +771,7 @@
 								? entry.stdout
 								: ''
 						}{entry.stdout && entry.stderr ? '\n' : ''}{entry.stderr ? '[stderr]\n' + entry.stderr : ''}{!entry.stdout && !entry.stderr
-							? '(no output captured — command produced nothing on stdout/stderr)'
+							? t('history.noOutput')
 							: ''}</pre>
 					{/if}
 				</details>
@@ -765,10 +785,10 @@
 				<div class="entry render-end-line" class:success={entry.success} class:failure={!entry.success}>
 					{#if entry.success}
 						<CheckCircle size={12} color="#10b981" />
-						<span>Done</span>
+						<span>{t('history.done')}</span>
 					{:else}
 						<XCircle size={12} color="#ef4444" />
-						<span>Failed</span>
+						<span>{t('history.failed')}</span>
 					{/if}
 					<span class="entry-time">{relativeTime(entry.timestamp)}</span>
 					{#if entry.durationMs}
@@ -798,7 +818,7 @@
 	>
 		<div
 			class="expand-modal"
-			class:thinking={expanded.title === 'Agent thinking'}
+			class:thinking={expanded.thinking}
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={(e) => e.stopPropagation()}
 			role="dialog"
@@ -807,14 +827,14 @@
 			transition:fly={{ y: 16, duration: 220, easing: cubicOut }}
 		>
 			<div class="expand-header">
-				{#if expanded.title === 'Agent thinking'}
+				{#if expanded.thinking}
 					<Bot size={14} />
 				{:else}
 					<Sparkles size={14} />
 				{/if}
-				<span class="expand-title">{expanded.title}</span>
+				<span class="expand-title">{expanded.thinking ? t('history.expandThinking') : t('history.expandMessage')}</span>
 				<span class="expand-time">{relativeTime(expanded.timestamp)}</span>
-				<button class="expand-close" onclick={closeExpanded} aria-label="Close">
+				<button class="expand-close" onclick={closeExpanded} aria-label={t('common.close')}>
 					<X size={14} />
 				</button>
 			</div>
@@ -945,9 +965,6 @@
 		display: inline-flex;
 		flex-shrink: 0;
 		color: var(--reviewer-color, var(--accent));
-	}
-	.reviewer-strip b {
-		font-weight: 600;
 	}
 	.header-label {
 		font-size: 11px;

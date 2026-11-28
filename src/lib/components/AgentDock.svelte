@@ -4,6 +4,7 @@
 	import ChatPanel from './ChatPanel.svelte';
 	import { chatCompose, isRendering, queuedSubmissionCount } from '$lib/stores';
 	import { tooltip } from '$lib/actions/tooltip';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 	import type { ImageAttachment } from '$lib/types';
 
 	interface Props {
@@ -80,20 +81,20 @@
 		type="button"
 		aria-pressed={chatOpen}
 		use:tooltip={queuedCount > 0
-			? `Chat with the agent. ${queuedCount} message${queuedCount === 1 ? '' : 's'} already queued — a new message will run after them.`
+			? tn('agentDock.tipQueued', queuedCount, { count: queuedCount })
 			: rendering
-				? 'Chat with the agent. Messages sent while it works are queued and run after the current render finishes.'
+				? t('agentDock.tipRendering')
 				: chatMessageDraft.trim() || chatImagesDraft.length > 0
-					? 'Chat with the agent. Your unsent draft is still here.'
-					: 'Chat with the agent. Type a request and Claude will run a render with your message as the prompt.'}
+					? t('agentDock.tipDraft')
+					: t('agentDock.tipIdle')}
 		onclick={toggleChat}
 	>
 		<MessageCircle size={12} />
-		<span>Chat</span>
+		<span>{t('agentDock.chat')}</span>
 		{#if queuedCount > 0}
 			<span class="queue-badge">{queuedCount}</span>
 		{:else if !chatOpen && (chatMessageDraft.trim().length > 0 || chatImagesDraft.length > 0)}
-			<span class="draft-dot" aria-label="Unsent draft"></span>
+			<span class="draft-dot" aria-label={t('agentDock.draftAria')}></span>
 		{/if}
 	</button>
 	{#if chatOpen}

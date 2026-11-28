@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Play, Plus, RefreshCw, Trash2 } from 'lucide-svelte';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		onSubmit?: (trigger: string) => void;
@@ -168,10 +169,10 @@
 <div class="skills-panel" role="dialog">
 	<div class="panel-header">
 		<div>
-			<span class="panel-title">Skills</span>
-			<span class="panel-subtitle">reusable agent workflows</span>
+			<span class="panel-title">{t('skills.title')}</span>
+			<span class="panel-subtitle">{t('skills.subtitle')}</span>
 		</div>
-		<button class="icon-btn" type="button" onclick={() => void load()} title="Refresh skills">
+		<button class="icon-btn" type="button" onclick={() => void load()} title={t('skills.refresh')}>
 			<RefreshCw size={14} />
 		</button>
 	</div>
@@ -182,9 +183,9 @@
 
 	<div class="skill-list" class:loading>
 		{#if loading}
-			<div class="empty">Loading skills…</div>
+			<div class="empty">{t('skills.loading')}</div>
 		{:else if skills.length === 0}
-			<div class="empty">No skills found.</div>
+			<div class="empty">{t('skills.empty')}</div>
 		{:else}
 			{#each skills as skill (skill.id)}
 				<div class="skill-row" class:disabled={!skill.enabled || skill.missing}>
@@ -197,12 +198,12 @@
 								aria-pressed={skill.enabled && !skill.missing}
 								disabled={savingId === skill.id || skill.missing}
 								onclick={() => void toggle(skill)}
-								title={skill.enabled ? 'Disable skill' : 'Enable skill'}
+								title={skill.enabled ? t('skills.disable') : t('skills.enable')}
 							>
 								<span></span>
 							</button>
 							<div class="skill-name">{skill.name}</div>
-							<span class="badge">{skill.origin === 'bundled' ? 'Preset' : 'Custom'}</span>
+							<span class="badge">{skill.origin === 'bundled' ? t('skills.badgePreset') : t('skills.badgeCustom')}</span>
 						</div>
 						<div class="skill-description">{skill.description}</div>
 						<div class="skill-path">{skill.source || skill.path}</div>
@@ -212,8 +213,8 @@
 						type="button"
 						disabled={!onSubmit || !skill.enabled || skill.missing}
 						onclick={() => runSkill(skill)}
-						title={skill.enabled && !skill.missing ? `Run /${skill.id}` : 'Enable skill before running'}
-						aria-label={`Run ${skill.name}`}
+						title={skill.enabled && !skill.missing ? t('skills.run', { id: skill.id }) : t('skills.runDisabled')}
+						aria-label={t('skills.runAria', { name: skill.name })}
 					>
 						<Play size={13} />
 					</button>
@@ -223,7 +224,7 @@
 							type="button"
 							disabled={savingId === skill.id}
 							onclick={() => void removeSkill(skill)}
-							title="Remove skill"
+							title={t('skills.remove')}
 						>
 							<Trash2 size={14} />
 						</button>
@@ -234,11 +235,11 @@
 	</div>
 
 	<div class="add-section">
-		<div class="add-title">Add skill</div>
+		<div class="add-title">{t('skills.addTitle')}</div>
 		<div class="add-row">
 			<input
 				bind:value={source}
-				placeholder="GitHub URL or local path"
+				placeholder={t('skills.placeholder')}
 				onkeydown={(e) => {
 					if (e.key === 'Enter') void addSkill();
 				}}
@@ -248,17 +249,17 @@
 				type="button"
 				disabled={!source.trim() || adding || (!directSource && !onSubmit)}
 				onclick={() => void addSkill()}
-				title={directSource ? 'Add skill' : 'Ask agent to add skill'}
+				title={directSource ? t('skills.addSkill') : t('skills.askAgent')}
 			>
 				<Plus size={14} />
-				<span>{adding ? 'Adding' : directSource ? 'Add' : 'Ask agent'}</span>
+				<span>{adding ? t('skills.adding') : directSource ? t('skills.add') : t('skills.ask')}</span>
 			</button>
 		</div>
 	</div>
 
 	{#if nativeDirs.length > 0}
 		<div class="sync-note">
-			Synced to {nativeDirs.length} native folder{nativeDirs.length === 1 ? '' : 's'}.
+			{tn('skills.synced', nativeDirs.length, { count: nativeDirs.length })}
 		</div>
 	{/if}
 </div>

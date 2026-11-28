@@ -7,6 +7,8 @@
  * SSR has no `navigator`; the server renders the Ctrl fallback and the
  * browser corrects it during hydration.
  */
+import { t } from '$lib/i18n/locale.svelte';
+
 const isApplePlatform =
 	typeof navigator !== 'undefined' &&
 	/Mac|iP(hone|ad|od)/.test(navigator.platform || navigator.userAgent);
@@ -15,9 +17,12 @@ const isApplePlatform =
 export const modEnterLabel = isApplePlatform ? '⌘↵' : 'Ctrl+↵';
 
 /** The standard send-surface hint ("⌘↵ to send"), composed once so every
- * Send button shows identical wording. Style it with the shared
- * `.kbd-hint` class (+layout.svelte). */
-export const modEnterToSend = `${modEnterLabel} to send`;
+ * Send button shows identical wording in the active UI language. Style it
+ * with the shared `.kbd-hint` class (+layout.svelte). Call from a template
+ * or `$derived` so it re-renders when the language changes. */
+export function modEnterToSend(): string {
+	return t('common.modEnterToSend', { mod: modEnterLabel });
+}
 
 /** True when a keyboard event is the send/submit shortcut the labels
  * above advertise. Both modifiers are accepted on every platform (only

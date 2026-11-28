@@ -13,8 +13,11 @@ import {
 	getEditorLineNumbers,
 	setEditorLineNumbers,
 	getTheme,
-	setTheme
+	setTheme,
+	getLocale,
+	setLocale
 } from '$lib/server/runtime-state';
+import { isLocale } from '$lib/i18n/translate';
 import { getEffectiveScratchDir } from '$lib/server/document-files';
 import { existsSync, readdirSync, rmSync } from 'fs';
 import { join } from 'path';
@@ -27,7 +30,8 @@ export const GET: RequestHandler = async () => {
 		actionUsageCounts: getActionUsageCounts(),
 		editorSoftWrap: getEditorSoftWrap(),
 		editorLineNumbers: getEditorLineNumbers(),
-		theme: getTheme()
+		theme: getTheme(),
+		locale: getLocale()
 	});
 };
 
@@ -38,6 +42,7 @@ export const PUT: RequestHandler = async ({ request }) => {
 	if (typeof body.editorSoftWrap === 'boolean') setEditorSoftWrap(body.editorSoftWrap);
 	if (typeof body.editorLineNumbers === 'boolean') setEditorLineNumbers(body.editorLineNumbers);
 	if (typeof body.theme === 'string') setTheme(body.theme);
+	if (isLocale(body.locale)) setLocale(body.locale);
 	return json({ ok: true });
 };
 

@@ -23,7 +23,7 @@
 	import { handleEditorPaste, handleEditorDrop } from './media-paste';
 	import FindBar from '$lib/components/FindBar.svelte';
 	import CommentGutter from '$lib/components/CommentGutter.svelte';
-	import { Crosshair, Lock, Unlock, Bold, Italic, Code, Heading1, Heading2, Quote, List, ListOrdered } from 'lucide-svelte';
+	import { Crosshair, Lock, Unlock, Bold, Italic, Code, Heading1, Heading2, Quote, List, ListOrdered, Type, Sparkles } from 'lucide-svelte';
 	import { FreezeOverlay, setFreezeOverlayState } from './freeze-overlay';
 	import { makeFreezeRuleText, freezeQuoteFromRule, isFreezeRule } from '$lib/freeze';
 	import type { Rule } from '$lib/types';
@@ -53,6 +53,7 @@
 	} from '$lib/stores';
 	import type { Action, CommentThread, FeedbackMode } from '$lib/types';
 	import { isModEnter } from '$lib/keyboard';
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { ThreadMarkSummary } from '$lib/shared/proposals';
 
 	/** Fallback only: the live value comes from agentSettings.autoReviewMs.
@@ -172,8 +173,10 @@
 	let shouldFocusFeedbackInput = false;
 	let detachFeedbackPointerHandlers: (() => void) | null = null;
 
-	// Feedback popup: floating toolbar when the user selects text. Shows
-	// pinned actions + LRU recent actions + an open-ended text input.
+	// Feedback popup: floating toolbar when the user selects text. The
+	// freeform input is the primary surface; Markdown formatting and the
+	// pinned/recent phrase chips sit in single-open trays behind icon
+	// toggles in the footer so the popup never reads as a wall of buttons.
 	let feedbackPopup = $state<{ text: string; x: number; y: number; flipBelow: boolean; anchorTop: number; anchorBottom: number } | null>(null);
 	let feedbackPopupEl: HTMLDivElement | null = $state(null);
 	/** Lock-icon menu: Unlock / allow agent for a frozen passage. */
@@ -198,6 +201,9 @@
 	 * Resets to `edit` whenever the popup closes so each feedback session
 	 * starts fresh. */
 	let feedbackMode = $state<FeedbackMode>('edit');
+	/** Which optional tray is expanded inside the feedback popup. Only one
+	 *  at a time so the input keeps the popup's visual weight. */
+	let popupTray = $state<'format' | 'presets' | null>(null);
 
 	// Comment thread + mark state, each mirrored from its store via `$store`
 	// auto-subscription so there's exactly ONE reactive value per concept and
@@ -444,6 +450,7 @@
 		let x = (start.left + end.right) / 2;
 		x = Math.max(POPUP_W_APPROX / 2 + MARGIN, Math.min(vw - POPUP_W_APPROX / 2 - MARGIN, x));
 		shouldFocusFeedbackInput = autoFocus;
+		popupTray = null;
 		feedbackPopup = { text: selectedText, x, y, flipBelow, anchorTop, anchorBottom };
 		feedbackSelectionRange = selectionRange;
 		syncThreadOverlay();
@@ -473,9 +480,11 @@
 	});
 
 	// Re-clamp popup using its actual measured height once it's in the DOM.
-	// The quick-actions row can make the popup meaningfully taller than the
+	// The optional trays make the popup meaningfully taller than the
 	// up-front guess, which otherwise lets it spill past the viewport edge.
 	$effect(() => {
+		// Reading the tray state re-runs the clamp when a tray opens/closes.
+		void popupTray;
 		if (!feedbackPopup || !feedbackPopupEl) return;
 		const rect = feedbackPopupEl.getBoundingClientRect();
 		const h = rect.height;
@@ -553,6 +562,7 @@
 		feedbackSelectionRange = null;
 		shouldFocusFeedbackInput = false;
 		feedbackMode = 'edit';
+		popupTray = null;
 		syncThreadOverlay();
 		if (preserveSelection && refocusEditor) {
 			requestAnimationFrame(() => editor?.commands.focus());
@@ -578,6 +588,12 @@
 			e.preventDefault();
 			e.stopPropagation();
 			freezeMenu = null;
+			return;
+		}
+		if (popupTray) {
+			e.preventDefault();
+			e.stopPropagation();
+			popupTray = null;
 			return;
 		}
 		if (!feedbackPopup) return;
@@ -1263,6 +1279,19 @@
 		restartIdleCountdown();
 	}
 
+	/** The Placeholder extension reads its label lazily from plugin options,
+	 *  so a language switch only needs to mutate the option and nudge the
+	 *  view to recompute decorations. */
+	$effect(() => {
+		const label = t('editor.placeholder');
+		const ed = editor;
+		const ext = ed?.extensionManager.extensions.find((e) => e.name === 'placeholder');
+		if (!ed || !ext || ed.isDestroyed) return;
+		if ((ext.options as { placeholder?: string }).placeholder === label) return;
+		(ext.options as { placeholder?: string }).placeholder = label;
+		ed.view.dispatch(ed.state.tr);
+	});
+
 	onMount(async () => {
 		// Wait for the Hocuspocus provider's initial sync to finish. The
 		// server is authoritative: it replays the tab's Yjs update log from
@@ -1274,7 +1303,7 @@
 		editor = new Editor({
 			element,
 			extensions: [
-				...collaborativeExtensions(ydoc, { placeholder: 'Start writing...' }),
+				...collaborativeExtensions(ydoc, { placeholder: t('editor.placeholder') }),
 				ThreadOverlay,
 				FreezeOverlay,
 				CelebrationOverlay,
@@ -1734,85 +1763,12 @@
 			style:top="{feedbackPopup.y}px"
 			bind:this={feedbackPopupEl}
 			role="toolbar"
-			aria-label="Format selection and give feedback"
+			aria-label={t('editor.popup.formatAria')}
 		>
-			<div class="feedback-format-row" role="group" aria-label="Markdown formatting">
-				{#each [
-					{ kind: 'bold' as const, label: 'Bold', hint: 'Bold — wraps the selection in **', Icon: Bold },
-					{ kind: 'italic' as const, label: 'Italic', hint: 'Italic — wraps the selection in _', Icon: Italic },
-					{ kind: 'code' as const, label: 'Inline code', hint: 'Inline code — wraps the selection in backticks', Icon: Code }
-				] as item}
-					<button
-						class="format-chip"
-						type="button"
-						title={item.hint}
-						aria-label={item.label}
-						onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-						onclick={() => applyMarkdownFormat(item.kind)}
-					>
-						<item.Icon size={13} />
-					</button>
-				{/each}
-				<span class="format-chip-sep" aria-hidden="true"></span>
-				{#each [
-					{ kind: 'h1' as const, label: 'Heading 1', hint: 'Heading 1 — toggles a # prefix', Icon: Heading1 },
-					{ kind: 'h2' as const, label: 'Heading 2', hint: 'Heading 2 — toggles a ## prefix', Icon: Heading2 }
-				] as item}
-					<button
-						class="format-chip"
-						type="button"
-						title={item.hint}
-						aria-label={item.label}
-						onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-						onclick={() => applyMarkdownFormat(item.kind)}
-					>
-						<item.Icon size={13} />
-					</button>
-				{/each}
-				<span class="format-chip-sep" aria-hidden="true"></span>
-				{#each [
-					{ kind: 'quote' as const, label: 'Block quote', hint: 'Block quote — toggles a > prefix', Icon: Quote },
-					{ kind: 'bullet' as const, label: 'Bullet list', hint: 'Bullet list — toggles a - prefix', Icon: List },
-					{ kind: 'ordered' as const, label: 'Numbered list', hint: 'Numbered list — toggles a 1. prefix', Icon: ListOrdered }
-				] as item}
-					<button
-						class="format-chip"
-						type="button"
-						title={item.hint}
-						aria-label={item.label}
-						onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-						onclick={() => applyMarkdownFormat(item.kind)}
-					>
-						<item.Icon size={13} />
-					</button>
-				{/each}
-			</div>
 			<div class="feedback-quote">
 				"{feedbackPopup.text.slice(0, 200)}{feedbackPopup.text.length > 200 ? '…' : ''}"
 			</div>
-			<div class="feedback-secondary-row">
-				{#if previewOutputPath}
-					<button
-						class="feedback-show-in-pdf"
-						type="button"
-						onclick={showInPdf}
-						title="Locate this passage in the PDF preview"
-					>
-						<Crosshair size={11} />
-						<span>Locate in PDF</span>
-					</button>
-				{/if}
-				<button
-					class="feedback-freeze-btn"
-					type="button"
-					onclick={() => void freezeSelection()}
-					title="Stop the agent from editing this passage. Stored as a Freeze rule; unlock from the gutter or Rules panel."
-				>
-					<Lock size={11} />
-					<span>Freeze text so agent can't edit</span>
-				</button>
-			</div>
-				<div class="feedback-input-row">
+			<div class="feedback-input-row">
 				<div
 					class="feedback-input"
 					bind:this={feedbackInputEl}
@@ -1821,6 +1777,8 @@
 					aria-multiline="true"
 					tabindex="0"
 					data-empty={feedbackInput.trim() ? 'false' : 'true'}
+					data-placeholder={t('editor.popup.feedbackPlaceholder')}
+					onfocus={() => (popupTray = null)}
 					oninput={(e) => {
 						const el = e.currentTarget as HTMLDivElement;
 						feedbackInput = (el.textContent || '').replace(/\u00A0/g, ' ');
@@ -1830,7 +1788,8 @@
 						if (e.key === 'Escape') {
 							e.preventDefault();
 							e.stopPropagation();
-							closeFeedbackPopup({ preserveSelection: true, refocusEditor: true });
+							if (popupTray) popupTray = null;
+							else closeFeedbackPopup({ preserveSelection: true, refocusEditor: true });
 						}
 						if (
 							(e.key === 'Backspace' || e.key === 'Delete') &&
@@ -1862,58 +1821,159 @@
 						deleteSelectedTextFromEditor();
 					}}
 				></div>
-				<button class="feedback-submit" onclick={sendCustomFeedback}>Go</button>
+				<button class="feedback-submit" onclick={sendCustomFeedback}>{t('editor.popup.go')}</button>
 			</div>
-			<div class="feedback-mode-row" role="group" aria-label="How the agent should respond">
-				<button
-					class="mode-chip"
-					class:mode-chip-active={feedbackMode === 'edit'}
-					onclick={() => (feedbackMode = 'edit')}
-					title="The agent proposes an edit to the passage right away."
-					type="button"
-				>Direct edit</button>
-				<button
-					class="mode-chip"
-					class:mode-chip-active={feedbackMode === 'plan'}
-					onclick={() => (feedbackMode = 'plan')}
-					title="The agent first replies on the thread with why this passage reads wrong and what it intends to change, then proposes the edit."
-					type="button"
-				>Plan first</button>
-			</div>
-			<div class="quick-actions">
-				{#each pinnedActions as action}
+			<div class="feedback-footer">
+				<div class="feedback-mode-row" role="group" aria-label={t('editor.popup.modeAria')}>
 					<button
-						class="quick-btn pinned"
-						style:--action-color={action.color}
-						onclick={() => sendFeedback(action)}
-						title={action.label}
-					>
-						{action.label}
-					</button>
-				{/each}
-				{#each recent.slice(0, 6) as action}
+						class="mode-chip"
+						class:mode-chip-active={feedbackMode === 'edit'}
+						onclick={() => (feedbackMode = 'edit')}
+						title={t('editor.popup.directEditHint')}
+						type="button"
+					>{t('editor.popup.directEdit')}</button>
 					<button
-						class="quick-btn"
-						style:--action-color={action.color}
-						onclick={() => sendFeedback(action)}
-						title={action.label}
+						class="mode-chip"
+						class:mode-chip-active={feedbackMode === 'plan'}
+						onclick={() => (feedbackMode = 'plan')}
+						title={t('editor.popup.planFirstHint')}
+						type="button"
+					>{t('editor.popup.planFirst')}</button>
+				</div>
+				<div class="feedback-footer-actions">
+					<button
+						class="popup-icon-btn"
+						class:popup-icon-btn-on={popupTray === 'format'}
+						type="button"
+						title={t('editor.popup.formatToggle')}
+						aria-label={t('editor.popup.formatToggle')}
+						aria-expanded={popupTray === 'format'}
+						onclick={() => (popupTray = popupTray === 'format' ? null : 'format')}
 					>
-						{action.label}
+						<Type size={13} />
 					</button>
-				{/each}
+					<button
+						class="popup-icon-btn"
+						class:popup-icon-btn-on={popupTray === 'presets'}
+						type="button"
+						title={t('editor.popup.presetsToggle')}
+						aria-label={t('editor.popup.presetsToggle')}
+						aria-expanded={popupTray === 'presets'}
+						onclick={() => (popupTray = popupTray === 'presets' ? null : 'presets')}
+					>
+						<Sparkles size={13} />
+					</button>
+					{#if previewOutputPath}
+						<button
+							class="popup-icon-btn"
+							type="button"
+							onclick={showInPdf}
+							title={t('editor.popup.locateTitle')}
+							aria-label={t('editor.popup.locate')}
+						>
+							<Crosshair size={13} />
+						</button>
+					{/if}
+					<button
+						class="popup-icon-btn"
+						type="button"
+						onclick={() => void freezeSelection()}
+						title={t('editor.popup.freezeTitle')}
+						aria-label={t('editor.popup.freeze')}
+					>
+						<Lock size={13} />
+					</button>
+				</div>
 			</div>
+			{#if popupTray === 'format'}
+				<div class="feedback-format-row" role="group" aria-label={t('editor.popup.markdownAria')}>
+					{#each [
+						{ kind: 'bold' as const, label: t('editor.fmt.bold'), hint: t('editor.fmt.boldHint'), Icon: Bold },
+						{ kind: 'italic' as const, label: t('editor.fmt.italic'), hint: t('editor.fmt.italicHint'), Icon: Italic },
+						{ kind: 'code' as const, label: t('editor.fmt.code'), hint: t('editor.fmt.codeHint'), Icon: Code }
+					] as item}
+						<button
+							class="format-chip"
+							type="button"
+							title={item.hint}
+							aria-label={item.label}
+							onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+							onclick={() => applyMarkdownFormat(item.kind)}
+						>
+							<item.Icon size={13} />
+						</button>
+					{/each}
+					<span class="format-chip-sep" aria-hidden="true"></span>
+					{#each [
+						{ kind: 'h1' as const, label: t('editor.fmt.h1'), hint: t('editor.fmt.h1Hint'), Icon: Heading1 },
+						{ kind: 'h2' as const, label: t('editor.fmt.h2'), hint: t('editor.fmt.h2Hint'), Icon: Heading2 }
+					] as item}
+						<button
+							class="format-chip"
+							type="button"
+							title={item.hint}
+							aria-label={item.label}
+							onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+							onclick={() => applyMarkdownFormat(item.kind)}
+						>
+							<item.Icon size={13} />
+						</button>
+					{/each}
+					<span class="format-chip-sep" aria-hidden="true"></span>
+					{#each [
+						{ kind: 'quote' as const, label: t('editor.fmt.quote'), hint: t('editor.fmt.quoteHint'), Icon: Quote },
+						{ kind: 'bullet' as const, label: t('editor.fmt.bullet'), hint: t('editor.fmt.bulletHint'), Icon: List },
+						{ kind: 'ordered' as const, label: t('editor.fmt.ordered'), hint: t('editor.fmt.orderedHint'), Icon: ListOrdered }
+					] as item}
+						<button
+							class="format-chip"
+							type="button"
+							title={item.hint}
+							aria-label={item.label}
+							onmousedown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+							onclick={() => applyMarkdownFormat(item.kind)}
+						>
+							<item.Icon size={13} />
+						</button>
+					{/each}
+				</div>
+			{:else if popupTray === 'presets'}
+				<div class="quick-actions" role="group" aria-label={t('editor.popup.presetsAria')}>
+					{#each pinnedActions as action}
+						<button
+							class="quick-btn pinned"
+							style:--action-color={action.color}
+							onclick={() => sendFeedback(action)}
+							title={action.label}
+						>
+							{action.label}
+						</button>
+					{/each}
+					{#each recent.slice(0, 6) as action}
+						<button
+							class="quick-btn"
+							style:--action-color={action.color}
+							onclick={() => sendFeedback(action)}
+							title={action.label}
+						>
+							{action.label}
+						</button>
+					{/each}
+				</div>
+			{/if}
 			<div class="feedback-hint">
-				<kbd>Enter</kbd> to send · <kbd>Esc</kbd> to dismiss
+				<kbd>Enter</kbd> {t('editor.popup.hintSend')} · <kbd>Esc</kbd> {t('editor.popup.hintDismiss')}
 			</div>
 		</div>
 	{/if}
+
 	{#if freezeMenu}
 		<div
 			class="freeze-lock-menu"
 			style:left="{freezeMenu.x}px"
 			style:top="{freezeMenu.y}px"
 			role="menu"
-			aria-label="Frozen passage"
+			aria-label={t('editor.freezeMenu.aria')}
 		>
 			<div class="freeze-lock-menu-quote">
 				“{shortQuote(freezeMenu.quote, 72)}”
@@ -1925,7 +1985,7 @@
 				onclick={() => void unfreezeRule(freezeMenu!.ruleId)}
 			>
 				<Unlock size={12} />
-				<span>Unlock — allow agent to edit</span>
+				<span>{t('editor.freezeMenu.unlock')}</span>
 			</button>
 		</div>
 	{/if}
@@ -2316,14 +2376,15 @@
 		transform: translate(-50%, 0);
 	}
 	/* Formatting lives with the selection instead of in a permanent bar.
-	 * The schema is plain text, so these insert Markdown delimiters. */
+	 * The schema is plain text, so these insert Markdown delimiters. The
+	 * tray only opens on demand — the popup's job is the feedback input. */
 	.feedback-format-row {
 		display: flex;
 		align-items: center;
 		gap: 1px;
-		margin: -2px -2px 6px;
-		padding-bottom: 6px;
-		border-bottom: 1px solid var(--border-light);
+		margin: 7px -2px 0;
+		padding-top: 6px;
+		border-top: 1px solid var(--border-light);
 	}
 	.format-chip {
 		display: inline-flex;
@@ -2358,59 +2419,52 @@
 		padding: 0 2px;
 		line-height: 1.35;
 		font-style: italic;
-		/* Wrap long selections onto up to 3 lines, then truncate. Using
-		 * -webkit-line-clamp (works in Chrome/Safari/Firefox as of 2024). */
-		display: -webkit-box;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
-		-webkit-box-orient: vertical;
+		/* One clamped line of context — the input below is the point of
+		 * the popup, so a long excerpt never pushes it down. */
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		overflow: hidden;
-		word-break: break-word;
-		overflow-wrap: anywhere;
 		max-width: 100%;
 		min-width: 0;
 	}
-	/* "Locate in PDF" — forward SyncTeX. Only renders when a preview
-	 * hook exists for the active tab. Ghost styling so it sits quietly
-	 * with the popover's other secondary affordances (mode toggles,
-	 * recent-feedback chips) instead of competing for attention. */
-	.feedback-secondary-row {
+	/* Footer: routing mode on the left, secondary affordances on the right
+	 * as icon-only buttons so the input keeps the visual weight. */
+	.feedback-footer {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		margin-bottom: 8px;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-top: 8px;
 	}
-	.feedback-show-in-pdf,
-	.feedback-freeze-btn {
-		font: inherit;
-		font-size: 11px;
-		color: var(--text-faint);
-		background: transparent;
-		border: 1px solid var(--border-light);
-		border-radius: 999px;
-		padding: 3px 9px 3px 7px;
-		margin-bottom: 0;
-		cursor: pointer;
+	.feedback-footer .feedback-mode-row {
+		margin-top: 0;
+	}
+	.feedback-footer-actions {
+		display: flex;
+		align-items: center;
+		gap: 1px;
+	}
+	.popup-icon-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
-		transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+		justify-content: center;
+		width: 25px;
+		height: 24px;
+		padding: 0;
+		border: none;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--text-faint);
+		cursor: pointer;
 	}
-	.feedback-show-in-pdf:hover,
-	.feedback-freeze-btn:hover {
-		color: var(--text);
+	.popup-icon-btn:hover {
 		background: var(--bg-hover);
-		border-color: var(--border);
+		color: var(--text);
 	}
-	.feedback-freeze-btn {
-		color: var(--accent);
-		border-color: var(--accent-light);
-		background: var(--accent-bg);
-	}
-	.feedback-freeze-btn:hover {
-		color: var(--accent-subject, var(--accent));
-		background: color-mix(in srgb, var(--accent) 16%, var(--accent-bg));
-		border-color: var(--accent);
+	.popup-icon-btn-on {
+		background: var(--bg-surface);
+		color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--border-light);
 	}
 	/* Frozen passage: no purple/accent wash (that reads as human highlight
 	 * or feedback). Soft ink underline + muted lock in the left margin. */
@@ -2526,7 +2580,7 @@
 		white-space: pre-wrap;
 	}
 	.feedback-input[data-empty='true']::before {
-		content: "What's wrong with this?";
+		content: attr(data-placeholder);
 		color: var(--text-faint);
 		pointer-events: none;
 	}
@@ -2630,6 +2684,8 @@
 		gap: 4px;
 		flex-wrap: wrap;
 		margin-top: 7px;
+		padding-top: 7px;
+		border-top: 1px solid var(--border-light);
 	}
 	.quick-btn {
 		display: inline-block;

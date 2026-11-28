@@ -4,6 +4,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { Bot, Clock, MessageSquare, RefreshCw, Search, X } from 'lucide-svelte';
 	import { tooltip } from '$lib/actions/tooltip';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 
 	interface SessionSummary {
 		id: string;
@@ -59,14 +60,14 @@
 	});
 
 	function formatDate(ts: number): string {
-		if (!ts) return 'Unknown date';
+		if (!ts) return t('sessionBrowser.unknownDate');
 		const date = new Date(ts);
 		const today = new Date();
 		const yesterday = new Date();
 		yesterday.setDate(today.getDate() - 1);
 		const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-		if (sameDay(date, today)) return 'Today';
-		if (sameDay(date, yesterday)) return 'Yesterday';
+		if (sameDay(date, today)) return t('sessionBrowser.today');
+		if (sameDay(date, yesterday)) return t('sessionBrowser.yesterday');
 		return date.toLocaleDateString([], {
 			month: 'short',
 			day: 'numeric',
@@ -82,8 +83,8 @@
 	function labelFor(session: SessionSummary): string {
 		const message = session.firstUserMessage?.trim();
 		if (message) return message;
-		if (session.eventCount > 0) return 'Agent run';
-		return 'Provider session';
+		if (session.eventCount > 0) return t('sessionBrowser.agentRun');
+		return t('sessionBrowser.providerSession');
 	}
 
 	function metaFor(session: SessionSummary): string {
@@ -91,9 +92,9 @@
 		const model = session.model ? ` · ${session.model}` : '';
 		const count =
 			session.eventCount > 0
-				? ` · ${session.eventCount} events`
+				? tn('sessionBrowser.events', session.eventCount, { count: session.eventCount })
 				: session.nativeEntryCount > 0
-					? ` · ${session.nativeEntryCount} native entries`
+					? tn('sessionBrowser.nativeEntries', session.nativeEntryCount, { count: session.nativeEntryCount })
 					: '';
 		return `${provider}${model}${count}`;
 	}
@@ -172,25 +173,25 @@
 		class="panel"
 		role="dialog"
 		aria-modal="true"
-		aria-label="Agent sessions"
+		aria-label={t('sessionBrowser.title')}
 		transition:fly={{ y: 18, duration: 220, easing: cubicOut }}
 	>
 		<div class="topbar">
 			<div>
-				<div class="eyebrow">Sessions</div>
-				<div class="subtitle">Choose which agent session is active.</div>
+				<div class="eyebrow">{t('sessionBrowser.eyebrow')}</div>
+				<div class="subtitle">{t('sessionBrowser.subtitle')}</div>
 			</div>
 			<div class="actions">
 				<button
 					class="icon-btn"
 					onclick={() => void loadSessions()}
 					disabled={loading}
-					aria-label="Refresh sessions"
-					use:tooltip={'Refresh the session list.'}
+					aria-label={t('sessionBrowser.refresh')}
+					use:tooltip={t('sessionBrowser.refreshTip')}
 				>
 					<RefreshCw size={15} />
 				</button>
-				<button class="icon-btn" onclick={onClose} aria-label="Close">
+				<button class="icon-btn" onclick={onClose} aria-label={t('common.close')}>
 					<X size={16} />
 				</button>
 			</div>
@@ -200,18 +201,18 @@
 			<Search size={14} />
 			<input
 				type="text"
-				placeholder="Search sessions..."
+				placeholder={t('sessionBrowser.searchPlaceholder')}
 				bind:value={search}
-				aria-label="Search sessions"
+				aria-label={t('sessionBrowser.searchAria')}
 			/>
 		</div>
 
 		{#if loading}
-			<div class="empty">Loading sessions...</div>
+			<div class="empty">{t('sessionBrowser.loading')}</div>
 		{:else if error}
-			<div class="error">Could not load sessions. {error}</div>
+			<div class="error">{t('sessionBrowser.loadError', { error })}</div>
 		{:else if groupedSessions.length === 0}
-			<div class="empty">No sessions found.</div>
+			<div class="empty">{t('sessionBrowser.empty')}</div>
 		{:else}
 			<div class="session-list">
 				{#each groupedSessions as group (group.day)}
@@ -236,12 +237,12 @@
 									<div class="row-title">
 										<span>{labelFor(session)}</span>
 										{#if session.isCurrent}
-											<span class="current-pill">Current</span>
+											<span class="current-pill">{t('sessionBrowser.current')}</span>
 										{:else if switchingSessionId === session.id}
-											<span class="current-pill">Switching</span>
+											<span class="current-pill">{t('sessionBrowser.switching')}</span>
 										{/if}
 										{#if session.status === 'error'}
-											<span class="error-pill">Error</span>
+											<span class="error-pill">{t('sessionBrowser.error')}</span>
 										{/if}
 									</div>
 									<div class="row-meta">{metaFor(session)}</div>

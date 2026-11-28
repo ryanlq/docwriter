@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/core';
 import { buildCharIndex } from './char-index';
 import type { Rule } from '$lib/types';
 import { freezeQuoteFromRule, isFreezeRule } from '$lib/freeze';
+import { t } from '$lib/i18n/locale.svelte';
 
 export interface FreezeOverlayState {
 	rules: Rule[];
@@ -50,8 +51,8 @@ function lockWidget(ruleId: string): HTMLElement {
 	const btn = document.createElement('button');
 	btn.type = 'button';
 	btn.className = 'freeze-lock';
-	btn.title = 'Frozen — click to unlock';
-	btn.setAttribute('aria-label', 'Frozen passage — open unlock menu');
+	btn.title = t('editor.freeze.title');
+	btn.setAttribute('aria-label', t('editor.freeze.aria'));
 	btn.setAttribute('aria-haspopup', 'menu');
 	btn.setAttribute('data-freeze-rule', ruleId);
 	// Inline SVG (lucide Lock) — no component tree in a PM widget.

@@ -9,6 +9,7 @@ import { basename, extname, join } from 'path';
 import { DOCWRITER_DIR } from './document-files';
 import { writeJsonAtomic, writeTextAtomic } from './file-utils';
 import type { MaterializationStatus, StyleReferenceRole } from '$lib/style-profile';
+import { st } from './i18n';
 
 export const REFERENCES_DIR = join(DOCWRITER_DIR, 'references');
 export const REFERENCES_INDEX_FILE = join(DOCWRITER_DIR, 'references.json');
@@ -84,13 +85,13 @@ function writeIndex(index: ReferencesIndex) {
 
 function assertValidStoredSampleFileName(name: string): string {
 	const trimmed = name.trim();
-	if (!trimmed) throw new Error('Reference name is required');
-	if (trimmed.length > 120) throw new Error('Reference name is too long');
+	if (!trimmed) throw new Error(st('server.ref.nameRequired'));
+	if (trimmed.length > 120) throw new Error(st('server.ref.nameTooLong'));
 	if (trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
-		throw new Error('Reference name must be a single file name');
+		throw new Error(st('server.ref.singleFileName'));
 	}
 	if (trimmed === '.' || trimmed === '..') {
-		throw new Error('Reference name is invalid');
+		throw new Error(st('server.ref.invalidName'));
 	}
 	return trimmed;
 }
@@ -164,7 +165,7 @@ export function updateStyleReference(
 ): StyleReference {
 	const index = readIndex();
 	const existing = index.references.find((reference) => reference.id === id);
-	if (!existing) throw new Error('Style reference not found');
+	if (!existing) throw new Error(st('server.ref.notFound'));
 	const next: StyleReference = {
 		...existing,
 		...patch,
@@ -183,7 +184,7 @@ export function createStoredSampleReference(
 	description?: string
 ): StyleReference {
 	const normalizedContent = content.trim();
-	if (!normalizedContent) throw new Error('Reference content is required');
+	if (!normalizedContent) throw new Error(st('server.ref.contentRequired'));
 	const fileName = uniqueStoredSampleFileName(name);
 	writeTextAtomic(join(REFERENCES_DIR, fileName), normalizedContent + '\n');
 	return upsertReference({

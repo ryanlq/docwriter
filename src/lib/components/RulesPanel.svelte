@@ -9,6 +9,7 @@
 	import { onDestroy } from 'svelte';
 	import { X, Play, Lock } from 'lucide-svelte';
 	import { rules, pushHistory } from '$lib/stores';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 	import type { Rule } from '$lib/types';
 	import { isFreezeRule, freezeQuoteFromRule } from '$lib/freeze';
 
@@ -41,7 +42,7 @@
 		const text = newRule.trim();
 		const next = [...rulesList, { id: 'r' + Date.now(), text }];
 		void saveRules(next);
-		pushHistory({ type: 'user_action', timestamp: Date.now(), description: `Added rule: "${text}"` });
+		pushHistory({ type: 'user_action', timestamp: Date.now(), description: t('rules.historyAdd', { text }) });
 		newRule = '';
 		// Wake the agent so it can revise the open files against the new rule
 		// without the user having to click "Apply rules" separately.
@@ -63,7 +64,7 @@
 				`(e.g. "Just the active tab", "All open tabs", or let me pick a subset) ` +
 				`before making any edits. If only one tab is open, skip the question and proceed.`
 		);
-		pushHistory({ type: 'user_action', timestamp: Date.now(), description: `Applying ${rulesList.length} rule${rulesList.length === 1 ? '' : 's'}` });
+		pushHistory({ type: 'user_action', timestamp: Date.now(), description: tn('rules.historyApply', rulesList.length, { count: rulesList.length }) });
 	}
 
 	function removeRule(id: string) {
@@ -71,7 +72,7 @@
 		const next = rulesList.filter((x) => x.id !== id);
 		void saveRules(next);
 		if (rule) {
-			pushHistory({ type: 'user_action', timestamp: Date.now(), description: `Removed rule: "${rule.text}"` });
+			pushHistory({ type: 'user_action', timestamp: Date.now(), description: t('rules.historyRemove', { text: rule.text }) });
 			if (isFreezeRule(rule)) {
 				const quote = freezeQuoteFromRule(rule);
 				onSubmit?.(
@@ -84,21 +85,21 @@
 
 <div class="rules-popover">
 	<div class="popover-header">
-		<span class="popover-title">Writing rules</span>
+		<span class="popover-title">{t('rules.title')}</span>
 	</div>
 
 	<div class="rules-list">
 		{#if rulesList.length === 0}
-			<div class="rules-empty">No rules yet. Add writing constraints the agent should follow.</div>
+			<div class="rules-empty">{t('rules.empty')}</div>
 		{/if}
 		{#each rulesList as rule}
 			<div class="rule-row" class:freeze-rule={isFreezeRule(rule)}>
 				{#if isFreezeRule(rule)}
-					<span class="rule-freeze-icon" title="Frozen passage — agent will not edit this text">
+					<span class="rule-freeze-icon" title={t('rules.frozenTip')}>
 						<Lock size={11} />
 					</span>
 					<span class="rule-text" title={freezeQuoteFromRule(rule)}>
-						Freeze: “{freezeQuoteFromRule(rule)}”
+						{t('rules.freezeLabel', { quote: freezeQuoteFromRule(rule) })}
 					</span>
 				{:else}
 					<span class="rule-text">{rule.text}</span>
@@ -106,7 +107,7 @@
 				<button
 					class="rule-remove"
 					onclick={() => removeRule(rule.id)}
-					title={isFreezeRule(rule) ? 'Unfreeze' : 'Remove rule'}
+					title={isFreezeRule(rule) ? t('rules.unfreeze') : t('rules.remove')}
 				>
 					<X size={11} />
 				</button>
@@ -120,20 +121,20 @@
 			bind:value={newRule}
 			onkeydown={(e) => e.key === 'Enter' && addRule()}
 			onblur={addRule}
-			placeholder="Add a rule, e.g. 'No passive voice'"
+			placeholder={t('rules.placeholder')}
 		/>
 		<button
 			class="rule-add"
 			onclick={addRule}
 			disabled={!newRule.trim()}
-			title="Add rule"
-			aria-label="Add rule"
+			title={t('rules.add')}
+			aria-label={t('rules.add')}
 		>+</button>
 	</div>
 
 	{#if rulesList.length > 0}
 		<button class="apply-rules-btn" onclick={applyRules}>
-			<Play size={11} /> Apply rules to document
+			<Play size={11} /> {t('rules.apply')}
 		</button>
 	{/if}
 </div>

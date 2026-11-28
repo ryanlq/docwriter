@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { agentSettings } from '$lib/stores';
 	import type { AgentSettings } from '$lib/types';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		onSave: (audience: string) => void | Promise<void>;
 	}
 	let { onSave }: Props = $props();
 
-	const PLACEHOLDER =
-		'Busy engineering managers who already know Kubernetes; skip basics, keep examples concrete and short.';
+	const PLACEHOLDER = $derived(t('audience.placeholder'));
 
 	let settings: AgentSettings = $state({
 		agency: 'conservative',
@@ -50,8 +50,8 @@
 </script>
 
 <div class="audience-panel" role="dialog">
-	<span class="panel-title">Intended audience</span>
-	<div class="setting-label">Who are you writing for?</div>
+	<span class="panel-title">{t('audience.title')}</span>
+	<div class="setting-label">{t('audience.label')}</div>
 	<textarea
 		class="audience-input"
 		value={draft}
@@ -60,8 +60,8 @@
 		rows="5"
 	></textarea>
 	<div class="panel-actions">
-		<button class="btn" type="button" onclick={() => void clear()} disabled={!canClear}>Clear</button>
-		<button class="btn primary" type="button" onclick={() => void save()} disabled={!canSave}>Save</button>
+		<button class="btn" type="button" onclick={() => void clear()} disabled={!canClear}>{t('audience.clear')}</button>
+		<button class="btn primary" type="button" onclick={() => void save()} disabled={!canSave}>{t('common.save')}</button>
 	</div>
 </div>
 

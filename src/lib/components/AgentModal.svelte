@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, HelpCircle, Sparkles, X } from 'lucide-svelte';
 	import { isModEnter, modEnterToSend } from '$lib/keyboard';
+	import { t } from '$lib/i18n/locale.svelte';
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import {
@@ -220,11 +221,11 @@
 				{@const card = activeQuestion}
 				<div class="modal-header">
 					<HelpCircle size={14} />
-					<span>Question from agent</span>
+					<span>{t('agentModal.questionTitle')}</span>
 					<button
 						class="close-btn"
-						title="Dismiss"
-						aria-label="Dismiss question"
+						title={t('agentModal.dismiss')}
+						aria-label={t('agentModal.dismissQuestion')}
 						onclick={() => dismissQuestion(card)}
 					>
 						<X size={14} />
@@ -286,15 +287,17 @@
 				{#if card.questions.length > 1 || card.questions.some((q) => q.multiSelect)}
 					<div class="modal-footer">
 						<span class="answer-progress">
-							{card.questions.filter((_, i) => (selections[`${card.id}:${i}`]?.size ?? 0) > 0).length}
-							/ {card.questions.length} answered
+							{t('agentModal.answered', {
+								done: card.questions.filter((_, i) => (selections[`${card.id}:${i}`]?.size ?? 0) > 0).length,
+								total: card.questions.length
+							})}
 						</span>
 						<button
 							class="btn-primary"
 							onclick={() => submitAnswers(card)}
 							disabled={!allQuestionsAnswered(card)}
 						>
-							<Check size={12} /> Submit
+							<Check size={12} /> {t('agentModal.submit')}
 						</button>
 					</div>
 				{/if}
@@ -302,11 +305,11 @@
 				{@const plan = activePlan}
 				<div class="modal-header">
 					<Sparkles size={14} />
-					<span>Plan from agent</span>
+					<span>{t('agentModal.planTitle')}</span>
 					<button
 						class="close-btn"
-						title="Dismiss"
-						aria-label="Dismiss plan"
+						title={t('agentModal.dismiss')}
+						aria-label={t('agentModal.dismissPlan')}
 						onclick={() => onDismissPlan(plan.id)}
 					>
 						<X size={14} />
@@ -321,29 +324,29 @@
 							bind:this={rejectTextareaEl}
 							bind:value={rejectFeedback}
 							onkeydown={(e) => onRejectKeydown(e, plan.id)}
-							placeholder="What's wrong with this plan? (e.g. 'skip step 2', 'focus on file X', 'too aggressive')"
+							placeholder={t('agentModal.rejectPlaceholder')}
 							rows="3"
 						></textarea>
 						<div class="reject-actions">
-							<span class="kbd-hint reject-hint">{modEnterToSend} · Esc to cancel</span>
-							<button class="btn-secondary" onclick={closeRejectFeedback}>Cancel</button>
+							<span class="kbd-hint reject-hint">{modEnterToSend()} · {t('agentModal.escToCancel')}</span>
+							<button class="btn-secondary" onclick={closeRejectFeedback}>{t('common.cancel')}</button>
 							<button
 								class="btn-primary"
 								onclick={() => submitRejectFeedback(plan.id)}
 								disabled={!rejectFeedback.trim()}
 							>
-								Send feedback
+								{t('agentModal.sendFeedback')}
 							</button>
 						</div>
 					</div>
 				{:else}
 					<div class="modal-footer">
-						<button class="btn-secondary" onclick={() => onDismissPlan(plan.id)}>Dismiss</button>
+						<button class="btn-secondary" onclick={() => onDismissPlan(plan.id)}>{t('agentModal.dismiss')}</button>
 						<button class="btn-secondary" onclick={() => openRejectFeedback(plan.id)}>
-							Reject with feedback
+							{t('agentModal.rejectWithFeedback')}
 						</button>
 						<button class="btn-primary" onclick={() => onRunPlan(plan.id)}>
-							<Check size={12} /> Run it
+							<Check size={12} /> {t('agentModal.runIt')}
 						</button>
 					</div>
 				{/if}

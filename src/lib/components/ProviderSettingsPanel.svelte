@@ -28,6 +28,14 @@
 		type RouteConfig,
 		type RuntimeId
 	} from '$lib/shared/ai-config';
+	import { t, tn } from '$lib/i18n/locale.svelte';
+	import type { MessageKey } from '$lib/i18n/locale.svelte';
+
+	const wizardStepLabels = [
+		'providers.wizard.stepProvider',
+		'providers.wizard.stepSignIn',
+		'providers.wizard.stepRoutes'
+	] as const satisfies readonly MessageKey[];
 
 	interface Props {
 		onChanged?: () => void;
@@ -116,21 +124,28 @@
 		const key = keyByEnv.get(connection.auth.envVar);
 		if (connection.auth.kind === 'login') {
 			return health?.loginAvailable
-				? { label: 'Using login', cls: 'login' }
-				: { label: 'Login missing', cls: 'missing' };
+				? { label: t('providers.status.usingLogin'), cls: 'login' }
+				: { label: t('providers.status.loginMissing'), cls: 'missing' };
 		}
 		if (connection.type === 'compatible') {
 			return key?.present
-				? { label: 'Key set', cls: 'ok' }
-				: { label: 'No key · local', cls: 'optional' };
+				? { label: t('providers.status.keySet'), cls: 'ok' }
+				: { label: t('providers.status.noKeyLocal'), cls: 'optional' };
 		}
 		if (key?.present || health?.usable) {
 			return {
-				label: connection.type === 'cursor' ? 'Seat connected' : 'Key set',
+				label: connection.type === 'cursor' ? t('providers.status.seatConnected') : t('providers.status.keySet'),
 				cls: 'ok'
 			};
 		}
-		return { label: 'Missing', cls: 'missing' };
+		return { label: t('providers.status.missing'), cls: 'missing' };
+	}
+
+	function typeDesc(type: ProviderType): string {
+		return t(`providers.type.${type}.desc`);
+	}
+	function typeLabel(type: ProviderType): string {
+		return type === 'compatible' ? t('providers.type.compatible.label') : PROVIDER_TYPE_META[type].label;
 	}
 
 	function routeIsActive(connection: Connection, route: RouteConfig): boolean {
@@ -476,26 +491,26 @@
 <div class="providers-panel">
 	<div class="page-head">
 		<div>
-			<h2>AI providers</h2>
-			<p>Connect a provider once, then choose which agent runtimes and models can use it.</p>
+			<h2>{t('providers.title')}</h2>
+			<p>{t('providers.subtitle')}</p>
 		</div>
 		<button class="btn-primary" onclick={() => openWizard(null)} disabled={busy}>
-			<Plus size={12} /> Add provider
+			<Plus size={12} /> {t('providers.add')}
 		</button>
 	</div>
 
 	{#if error}
 		<div class="error-banner">
 			<span>{error}</span>
-			<button aria-label="Dismiss" onclick={() => (error = null)}><X size={12} /></button>
+			<button aria-label={t('providers.dismiss')} onclick={() => (error = null)}><X size={12} /></button>
 		</div>
 	{/if}
 
 	{#if connections.length === 0}
 		<div class="empty-state">
-			<div class="empty-title">No AI provider connected</div>
-			<p>Add an API key, sign in through a provider CLI, or point at a local OpenAI-compatible endpoint.</p>
-			<button class="btn-primary" onclick={() => openWizard(null)}><Plus size={12} /> Add provider</button>
+			<div class="empty-title">{t('providers.emptyTitle')}</div>
+			<p>{t('providers.emptyBody')}</p>
+			<button class="btn-primary" onclick={() => openWizard(null)}><Plus size={12} /> {t('providers.add')}</button>
 		</div>
 	{/if}
 
@@ -509,8 +524,7 @@
 						<span class="provider-name">{connection.label}</span>
 						<span class="provider-sub">
 							{status.label} ·
-							{connection.routes.length}
-							{connection.routes.length === 1 ? ' route' : ' routes'}
+							{tn('providers.routeCount', connection.routes.length, { count: connection.routes.length })}
 						</span>
 					</span>
 					<span class="badge {status.cls}">{status.label}</span>
@@ -525,13 +539,13 @@
 							<div class="auth-top">
 								<span class="auth-label">
 									{#if connection.auth.kind === 'login'}
-										{connection.type === 'anthropic' ? 'Claude Code login' : 'ChatGPT login'}
+										{connection.type === 'anthropic' ? t('providers.auth.claudeLogin') : t('providers.auth.chatgptLogin')}
 									{:else if connection.type === 'cursor'}
-										Cursor seat
+										{t('providers.auth.cursorSeat')}
 									{:else if connection.type === 'compatible'}
-										Endpoint
+										{t('providers.auth.endpoint')}
 									{:else}
-										API key
+										{t('providers.auth.apiKey')}
 									{/if}
 								</span>
 								<span class="env">{connection.auth.envVar}</span>
@@ -540,28 +554,29 @@
 							{#if connection.auth.kind === 'login'}
 								<p class="auth-note">
 									{#if healthFor(connection)?.loginAvailable}
-										Signed in on this machine. This login only powers
-										{connection.type === 'anthropic' ? 'Claude Code' : 'Codex'}.
+										{t('providers.signedIn', {
+											runtime: connection.type === 'anthropic' ? 'Claude Code' : 'Codex'
+										})}
 									{:else}
-										No saved login found. In a terminal, run
-										<code>{connection.type === 'anthropic' ? 'claude' : 'codex'}</code>
-										and sign in, then re-check.
+										{t('providers.noLogin', {
+											command: connection.type === 'anthropic' ? 'claude' : 'codex'
+										})}
 									{/if}
 								</p>
-								<button class="btn-secondary small" onclick={refreshAll}>Re-check</button>
+								<button class="btn-secondary small" onclick={refreshAll}>{t('providers.recheck')}</button>
 							{:else}
 								{#if connection.type === 'compatible'}
 									<p class="auth-note">
-										Base URL <code>{connection.auth.baseURL}</code> · <code>/v1/chat/completions</code>
-										<br />The key is optional for local servers.
+										{t('providers.compatBase', { url: connection.auth.baseURL ?? '' })}
+										<br />{t('providers.compatKeyOptional')}
 									</p>
 								{/if}
 								<div class="key-line">
 									<input
 										type="password"
 										placeholder={keyByEnv.get(connection.auth.envVar)?.present
-											? 'Replace key…'
-											: 'Paste key…'}
+											? t('providers.replaceKey')
+											: t('providers.pasteKey')}
 										value={drafts[connection.auth.envVar] ?? ''}
 										oninput={(e) =>
 											(drafts = {
@@ -576,20 +591,20 @@
 											!(drafts[connection.auth.envVar] ?? '').trim()}
 										onclick={() => saveKey(connection)}
 									>
-										{savingKey === connection.auth.envVar ? 'Saving…' : 'Save key'}
+										{savingKey === connection.auth.envVar ? t('providers.saving') : t('providers.saveKey')}
 									</button>
 								</div>
 								{#if keyByEnv.get(connection.auth.envVar)?.present}
 									<button class="link-danger" onclick={() => clearKey(connection)}>
-										Remove stored key
+										{t('providers.removeStoredKey')}
 									</button>
 								{/if}
 							{/if}
 						</div>
 
 						<div class="route-head">
-							<span>Routes</span>
-							<span class="route-head-note">One connection can power several runtimes.</span>
+							<span>{t('providers.routes')}</span>
+							<span class="route-head-note">{t('providers.routesNote')}</span>
 						</div>
 
 						{#each connection.routes as route (route.runtime)}
@@ -618,22 +633,22 @@
 									{/each}
 								</datalist>
 								{#if routeIsActive(connection, route)}
-									<span class="active-badge">Active</span>
+									<span class="active-badge">{t('providers.active')}</span>
 								{:else}
 									<button class="btn-ghost small" onclick={() => useRoute(connection, route)} disabled={busy}>
-										Use
+										{t('providers.use')}
 									</button>
 								{/if}
 								{#if confirmRemove === routeKey(connection.id, route.runtime)}
 									<span class="confirm-inline">
-										Remove?
-										<button class="link-danger" onclick={() => removeRoute(connection, route)}>Yes</button>
-										<button class="link-muted" onclick={() => (confirmRemove = null)}>No</button>
+										{t('providers.removeQuestion')}
+										<button class="link-danger" onclick={() => removeRoute(connection, route)}>{t('providers.yes')}</button>
+										<button class="link-muted" onclick={() => (confirmRemove = null)}>{t('providers.no')}</button>
 									</span>
 								{:else}
 									<button
 										class="icon-x"
-										aria-label={`Remove ${routeLabel(connection, route.runtime)} route`}
+										aria-label={t('providers.removeRouteAria', { name: routeLabel(connection, route.runtime) })}
 										onclick={() => (confirmRemove = routeKey(connection.id, route.runtime))}
 									>
 										<X size={12} />
@@ -653,7 +668,7 @@
 									{/each}
 								</select>
 								<button class="btn-secondary small" onclick={() => addRoute(connection)} disabled={busy}>
-									Add route
+									{t('providers.addRoute')}
 								</button>
 							</div>
 						{/if}
@@ -661,20 +676,20 @@
 						<div class="provider-foot">
 							{#if confirmRemove === connection.id}
 								<span class="confirm-inline">
-									Remove {connection.label} and its routes?
-									<button class="link-danger" onclick={() => removeConnection(connection)}>Remove</button>
-									<button class="link-muted" onclick={() => (confirmRemove = null)}>Cancel</button>
+									{t('providers.removeProviderQuestion', { name: connection.label })}
+									<button class="link-danger" onclick={() => removeConnection(connection)}>{t('providers.remove')}</button>
+									<button class="link-muted" onclick={() => (confirmRemove = null)}>{t('providers.cancel')}</button>
 								</span>
 							{:else}
 								<button class="link-danger" onclick={() => (confirmRemove = connection.id)}>
-									<Trash2 size={12} /> Remove provider
+									<Trash2 size={12} /> {t('providers.removeProvider')}
 								</button>
 							{/if}
 							<span class="foot-note">
 								{connection.type === 'compatible'
-									? 'Compatible endpoints run through Pi.'
+									? t('providers.compatFoot')
 									: connection.type === 'gemini'
-										? 'Gemini runs through Pi only.'
+										? t('providers.geminiFoot')
 										: ''}
 							</span>
 						</div>
@@ -685,8 +700,8 @@
 	</div>
 
 	<div class="soft-note">
-		<strong>Credentials belong to providers; behavior belongs to the agent.</strong>
-		Autonomy, audience, skills, and hooks live under Agent behavior and never ask for a key.
+		<strong>{t('providers.softTitle')}</strong>
+		{t('providers.softBody')}
 	</div>
 </div>
 
@@ -694,21 +709,21 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="wizard-overlay" onclick={(e) => e.target === e.currentTarget && closeWizard()}>
-		<div class="wizard" role="dialog" aria-modal="true" aria-label="Add provider">
+		<div class="wizard" role="dialog" aria-modal="true" aria-label={t('providers.wizard.title')}>
 			<div class="wizard-head">
 				<div class="wh">
-					<h3>Add provider</h3>
+					<h3>{t('providers.wizard.title')}</h3>
 					<p>
 						{#if wizard.step === 1}
-							Pick the model provider. Each one works with a specific set of agent runtimes.
+							{t('providers.wizard.stepDesc1')}
 						{:else if wizard.step === 2}
-							Choose how DocWriter authenticates.
+							{t('providers.wizard.stepDesc2')}
 						{:else}
-							Pick the routes this connection should power.
+							{t('providers.wizard.stepDesc3')}
 						{/if}
 					</p>
 					<div class="wiz-steps">
-						{#each ['Provider', 'Sign in', 'Routes'] as label, i}
+						{#each wizardStepLabels as labelKey, i}
 							{@const n = i + 1}
 							{#if i}<span class="wiz-sep"></span>{/if}
 							<span
@@ -717,12 +732,12 @@
 								class:done={n < wizard.step}
 							>
 								<span>{n < wizard.step ? '✓' : n}</span>
-								{label}
+								{t(labelKey)}
 							</span>
 						{/each}
 					</div>
 				</div>
-				<button class="wiz-close" aria-label="Close" onclick={closeWizard}><X size={14} /></button>
+				<button class="wiz-close" aria-label={t('providers.wizard.close')} onclick={closeWizard}><X size={14} /></button>
 			</div>
 
 			<div class="wizard-body">
@@ -737,16 +752,17 @@
 							>
 								<span class="type-logo {type}">{logoLetter(type)}</span>
 								<span class="type-text">
-									<strong>{PROVIDER_TYPE_META[type].label}</strong>
-									<small>{PROVIDER_TYPE_META[type].description}</small>
+									<strong>{typeLabel(type)}</strong>
+									<small>{typeDesc(type)}</small>
 								</span>
 								{#if available}
 									<span class="type-routes">
-										{validRuntimesFor(type, authKindsFor(type)[0]).length}
-										{validRuntimesFor(type, authKindsFor(type)[0]).length === 1 ? 'route' : 'routes'}
+										{tn('providers.routeCount', validRuntimesFor(type, authKindsFor(type)[0]).length, {
+											count: validRuntimesFor(type, authKindsFor(type)[0]).length
+										})}
 									</span>
 								{:else}
-									<span class="badge ok">Connected</span>
+									<span class="badge ok">{t('providers.connected')}</span>
 								{/if}
 							</button>
 						{/each}
@@ -758,92 +774,91 @@
 					>
 						<span class="type-logo cursor">C</span>
 						<span class="type-text">
-							<strong>Cursor subscription</strong>
-							<small>Cursor-hosted models on your Cursor seat. No model-provider key.</small>
+							<strong>{t('providers.wizard.cursorCard')}</strong>
+							<small>{t('providers.wizard.cursorCardDesc')}</small>
 						</span>
-						{#if typeAvailable('cursor')}<span class="type-routes">1 route</span>
-						{:else}<span class="badge ok">Connected</span>{/if}
+						{#if typeAvailable('cursor')}<span class="type-routes">{tn('providers.routeCount', 1, { count: 1 })}</span>
+						{:else}<span class="badge ok">{t('providers.connected')}</span>{/if}
 					</button>
 					<div class="wizard-note">
-						<strong>Not every provider works with every runtime.</strong>
-						Anthropic keys can power Claude Code and Pi; Gemini and compatible endpoints run
-						through Pi; Cursor is its own closed route.
+						<strong>{t('providers.wizard.noteTitle')}</strong>
+						{t('providers.wizard.noteBody')}
 					</div>
 				{:else if wizard.step === 2}
 					{#if wizard.type === 'cursor'}
 						<div class="auth-option selected">
 							<span class="radio"></span>
 							<div class="at">
-								<strong>Cursor API key</strong>
-								<small>DocWriter runs Cursor-hosted models on your seat. Paste your Cursor key below.</small>
+								<strong>{t('providers.wizard.cursorKey')}</strong>
+								<small>{t('providers.wizard.cursorKeyDesc')}</small>
 							</div>
-							<span class="badge env">Required</span>
+							<span class="badge env">{t('providers.wizard.required')}</span>
 						</div>
 						<div class="field">
 							<label for="wiz-key">CURSOR_API_KEY</label>
 							<input
 								id="wiz-key"
 								type="password"
-								placeholder="Paste key…"
+								placeholder={t('providers.pasteKey')}
 								value={wizard.key}
 								oninput={(e) => setWizardField('key', e.currentTarget.value)}
 							/>
 						</div>
 						<div class="wizard-note">
-							<strong>Cursor is a closed route.</strong>
-							It cannot be combined with Anthropic, OpenAI, or Gemini credentials.
+							<strong>{t('providers.wizard.cursorClosedTitle')}</strong>
+							{t('providers.wizard.cursorClosedBody')}
 						</div>
 					{:else if wizard.type === 'compatible'}
 						<div class="field">
-							<label for="wiz-name">Display name</label>
+							<label for="wiz-name">{t('providers.wizard.displayName')}</label>
 							<input
 								id="wiz-name"
-								placeholder="e.g. Local Ollama"
+								placeholder={t('providers.wizard.displayNamePlaceholder')}
 								value={wizard.name}
 								oninput={(e) => setWizardField('name', e.currentTarget.value)}
 							/>
-							<div class="hint">Shown in the provider list and route switcher.</div>
+							<div class="hint">{t('providers.wizard.displayNameHint')}</div>
 						</div>
 						<div class="field">
-							<label for="wiz-base">Base URL</label>
+							<label for="wiz-base">{t('providers.wizard.baseUrl')}</label>
 							<input
 								id="wiz-base"
 								placeholder="http://localhost:11434/v1"
 								value={wizard.baseURL}
 								oninput={(e) => setWizardField('baseURL', e.currentTarget.value)}
 							/>
-							<div class="hint">Must expose <code>/v1/chat/completions</code> with OpenAI-compatible responses.</div>
+							<div class="hint">{t('providers.wizard.baseUrlHint')}</div>
 						</div>
 						<div class="field">
-							<label for="wiz-key">API key <span>optional</span></label>
+							<label for="wiz-key">{t('providers.wizard.apiKeyLabel')} <span>{t('providers.wizard.optional')}</span></label>
 							<input
 								id="wiz-key"
 								type="password"
-								placeholder="Leave empty for a local server"
+								placeholder={t('providers.wizard.leaveEmpty')}
 								value={wizard.key}
 								oninput={(e) => setWizardField('key', e.currentTarget.value)}
 							/>
-							<div class="hint">Stored in <code>~/.docwriter/keys.env</code>.</div>
+							<div class="hint">{t('providers.wizard.keyStoredHint')}</div>
 						</div>
 					{:else if wizard.type === 'gemini'}
 						<div class="auth-option selected">
 							<span class="radio"></span>
 							<div class="at">
-								<strong>Google AI Studio key</strong>
-								<small>Gemini models are available through the Pi runtime only.</small>
+								<strong>{t('providers.wizard.googleKey')}</strong>
+								<small>{t('providers.wizard.googleKeyDesc')}</small>
 							</div>
-							<span class="badge env">API key</span>
+							<span class="badge env">{t('providers.auth.apiKey')}</span>
 						</div>
 						<div class="field">
 							<label for="wiz-key">GEMINI_API_KEY</label>
 							<input
 								id="wiz-key"
 								type="password"
-								placeholder="Paste key…"
+								placeholder={t('providers.pasteKey')}
 								value={wizard.key}
 								oninput={(e) => setWizardField('key', e.currentTarget.value)}
 							/>
-							<div class="hint">Get a key at aistudio.google.com.</div>
+							<div class="hint">{t('providers.wizard.getKeyHint')}</div>
 						</div>
 					{:else if wizard.type}
 						{#each authKindsFor(wizard.type) as kind (kind)}
@@ -857,21 +872,21 @@
 							>
 								<span class="radio"></span>
 								<div class="at">
-									<strong>{kind === 'apiKey' ? 'API key' : wizard.type === 'anthropic' ? 'Claude Code login' : 'ChatGPT login'}</strong>
+									<strong>{kind === 'apiKey' ? t('providers.auth.apiKey') : wizard.type === 'anthropic' ? t('providers.auth.claudeLogin') : t('providers.auth.chatgptLogin')}</strong>
 									<small>
 										{#if kind === 'apiKey'}
 											{ wizard.type === 'anthropic'
-												? 'Billed per token through the Anthropic API. Works with Claude Code and Pi.'
-												: 'Billed per token through the OpenAI API. Works with Codex and Pi.' }
+												? t('providers.wizard.apiKeyBilledAnthropic')
+												: t('providers.wizard.apiKeyBilledOpenai') }
 										{:else}
 											{ wizard.type === 'anthropic'
-												? 'Use the seat from `claude /login`. Only Claude Code can use this login.'
-												: 'Use your ChatGPT seat through Codex. Only Codex can use this login.' }
+												? t('providers.wizard.loginSeatAnthropic')
+												: t('providers.wizard.loginSeatOpenai') }
 										{/if}
 									</small>
 								</div>
 								<span class="badge {kind === 'apiKey' ? 'env' : 'login'}">
-									{kind === 'apiKey' ? 'Recommended' : 'CLI login'}
+									{kind === 'apiKey' ? t('providers.wizard.recommended') : t('providers.wizard.cliLogin')}
 								</span>
 							</div>
 						{/each}
@@ -881,17 +896,18 @@
 								<input
 								id="wiz-key"
 								type="password"
-								placeholder="Paste key…"
+								placeholder={t('providers.pasteKey')}
 								value={wizard.key}
 								oninput={(e) => setWizardField('key', e.currentTarget.value)}
 							/>
-								<div class="hint">Stored in <code>~/.docwriter/keys.env</code>. Environment variables override it.</div>
+								<div class="hint">{t('providers.wizard.keyStoredOverride')}</div>
 							</div>
 						{:else}
 							<div class="wizard-note">
-								<strong>No key to paste.</strong>
-								DocWriter checks the saved {wizard.type === 'anthropic' ? 'Claude Code' : 'Codex'} login
-								after you add this provider. If it is missing, run the CLI once and sign in.
+								<strong>{t('providers.wizard.noKeyTitle')}</strong>
+								{t('providers.wizard.noKeyBody', {
+									runtime: wizard.type === 'anthropic' ? 'Claude Code' : 'Codex'
+								})}
 							</div>
 						{/if}
 					{/if}
@@ -912,24 +928,28 @@
 											<strong>{RUNTIME_LABELS[runtime]}</strong>
 											<small>
 												{#if runtime === 'pi'}
-													Pi can call { wizard.type === 'compatible' ? 'this endpoint' : PROVIDER_TYPE_META[wizard.type].label } models.
+													{t('providers.wizard.piCalls', {
+														provider: wizard.type === 'compatible'
+															? t('providers.auth.endpoint')
+															: PROVIDER_TYPE_META[wizard.type].label
+													})}
 												{:else if runtime === 'claude-code'}
-													Runs on the Claude Agent SDK.
+													{t('providers.wizard.runsClaudeSdk')}
 												{:else if runtime === 'codex'}
-													Runs on the Codex SDK.
+													{t('providers.wizard.runsCodexSdk')}
 												{:else}
-													Runs Cursor-hosted models.
+													{t('providers.wizard.runsCursor')}
 												{/if}
 											</small>
 										</span>
 										{#if runtime === 'pi'}
-											<span class="badge pi">via {wizard.type === 'compatible' ? 'endpoint' : PROVIDER_TYPE_META[wizard.type].short}</span>
+											<span class="badge pi">{t('providers.wizard.via', { provider: wizard.type === 'compatible' ? t('providers.auth.endpoint') : PROVIDER_TYPE_META[wizard.type].short })}</span>
 										{/if}
 									</div>
 									{#if wizard.type === 'compatible' && runtime === 'pi'}
 										<input
 											class="rc-model"
-											placeholder="Model id, e.g. llama3.1"
+											placeholder={t('providers.wizard.modelPlaceholder')}
 											value={cfg.model}
 											oninput={(e) => setWizardModel(runtime, e.currentTarget.value)}
 											disabled={!cfg.enabled}
@@ -951,18 +971,18 @@
 						{/each}
 						{#if wizard.type === 'gemini'}
 							<div class="wizard-note">
-								<strong>Gemini is only reachable through Pi today.</strong>
-								Claude Code, Codex, and Cursor cannot call a Gemini model directly.
+								<strong>{t('providers.wizard.geminiNoteTitle')}</strong>
+								{t('providers.wizard.geminiNoteBody')}
 							</div>
 						{:else if wizard.type === 'compatible'}
 							<div class="wizard-note">
-								<strong>Compatible endpoints run through Pi.</strong>
-								This covers Ollama, vLLM, LM Studio, one-api, DeepSeek, and most gateways.
+								<strong>{t('providers.wizard.compatNoteTitle')}</strong>
+								{t('providers.wizard.compatNoteBody')}
 							</div>
 						{:else if wizard.type === 'cursor'}
 							<div class="wizard-note">
-								<strong>Cursor is a closed route.</strong>
-								It runs Cursor-hosted models on your seat; there is no provider/model matrix.
+								<strong>{t('providers.wizard.cursorNoteTitle')}</strong>
+								{t('providers.wizard.cursorNoteBody')}
 							</div>
 						{/if}
 					{/if}
@@ -976,15 +996,15 @@
 					onclick={wizardBack}
 					disabled={wizard.step === 1 || busy}
 				>
-					Back
+					{t('providers.wizard.back')}
 				</button>
 				<div class="foot-right">
-					<button class="btn-secondary" onclick={closeWizard} disabled={busy}>Cancel</button>
+					<button class="btn-secondary" onclick={closeWizard} disabled={busy}>{t('providers.cancel')}</button>
 					{#if wizard.step === 2}
-						<button class="btn-primary" onclick={wizardNext} disabled={busy}>Continue</button>
+						<button class="btn-primary" onclick={wizardNext} disabled={busy}>{t('providers.wizard.continue')}</button>
 					{:else if wizard.step === 3}
 						<button class="btn-primary" onclick={addProvider} disabled={busy}>
-							{busy ? 'Adding…' : 'Add provider'}
+							{busy ? t('providers.wizard.adding') : t('providers.add')}
 						</button>
 					{/if}
 				</div>
@@ -1262,10 +1282,6 @@
 		color: var(--text-muted);
 		font-size: 11px;
 		line-height: 1.5;
-	}
-	.auth-note code {
-		font-family: var(--font-mono);
-		font-size: 10px;
 	}
 	.key-line {
 		display: flex;
@@ -1721,9 +1737,6 @@
 		color: var(--text-faint);
 		font-size: 10px;
 		line-height: 1.4;
-	}
-	.hint code {
-		font-family: var(--font-mono);
 	}
 	.inline-error {
 		margin-top: 8px;

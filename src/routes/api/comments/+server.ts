@@ -20,6 +20,7 @@ import {
 	type CommentMarkResult
 } from '$lib/shared/proposals';
 import { isValidTabId } from '$lib/server/document-files';
+import { st } from '$lib/server/i18n';
 import type { CommentMessage, CommentThread } from '$lib/types';
 
 /** Resolve the live Hocuspocus server (stashed on globalThis by
@@ -46,11 +47,11 @@ async function mutateTabYDoc(
 	mutator: (doc: Y.Doc) => MutateOutcome
 ): Promise<{ ok: true } | { ok: false; error: string; status: number; overlapThreadId?: string }> {
 	const ws = getHocuspocus();
-	if (!ws) return { ok: false, error: 'WebSocket server not initialized', status: 503 };
+	if (!ws) return { ok: false, error: st('server.comments.wsNotReady'), status: 503 };
 	const direct = await ws.openDirectConnection(tabId);
 	let out: { ok: true } | { ok: false; error: string; status: number; overlapThreadId?: string } = {
 		ok: false,
-		error: 'DirectConnection transact did not run',
+		error: st('server.comments.transactFailed'),
 		status: 500
 	};
 	try {
@@ -81,7 +82,7 @@ function cryptoRandomId(): string {
 export const POST: RequestHandler = async ({ request }) => {
 	const body = await request.json();
 	const tabId = typeof body?.tabId === 'string' ? body.tabId : '';
-	if (!isValidTabId(tabId)) throw error(400, 'Invalid tab id');
+	if (!isValidTabId(tabId)) throw error(400, st('server.comments.invalidTab'));
 
 	if (body?.mode === 'new-thread') {
 		const anchorText = typeof body.anchorText === 'string' ? body.anchorText : '';
@@ -91,8 +92,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		// selection instead of the first occurrence of anchorText.
 		const relStart = typeof body.relStart === 'string' ? body.relStart : undefined;
 		const relEnd = typeof body.relEnd === 'string' ? body.relEnd : undefined;
-		if (!anchorText) throw error(400, 'anchorText is required for a new thread');
-		if (!messageText) throw error(400, 'message is required');
+		if (!anchorText) throw error(400, st('server.comments.anchorRequired'));
+		if (!messageText) throw error(400, st('server.comments.messageRequired'));
 		const outcomeBox: { threadId?: string } = {};
 		const outcome = await mutateTabYDoc(tabId, (doc) => {
 			const threadId = 'thread_' + cryptoRandomId();
@@ -139,11 +140,11 @@ export const POST: RequestHandler = async ({ request }) => {
 				return m.reason === 'overlap'
 					? {
 							ok: false,
-							error: 'The selected passage already has a thread',
+							error: st('server.comments.threadExists'),
 							status: 409,
 							overlapThreadId: m.otherThreadId
 						}
-					: { ok: false, error: 'anchorText was not found in the document', status: 409 };
+					: { ok: false, error: st('server.comments.anchorMissing'), status: 409 };
 			}
 			outcomeBox.threadId = threadId;
 			return { ok: true };
@@ -160,8 +161,8 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (body?.mode === 'reply') {
 		const threadId = typeof body.threadId === 'string' ? body.threadId : '';
 		const messageText = typeof body.message === 'string' ? body.message.trim() : '';
-		if (!threadId) throw error(400, 'threadId is required');
-		if (!messageText) throw error(400, 'message is required');
+		if (!threadId) throw error(400, st('server.comments.threadRequired'));
+		if (!messageText) throw error(400, st('server.comments.messageRequired'));
 		// Dev-only test seam (mirrors dev_fake_agent_edit): allow faking an
 		// agent-authored reply so the plan-first thread rendering can be
 		// exercised locally without a live agent. Real agent replies go
@@ -171,7 +172,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		const outcome = await mutateTabYDoc(tabId, (doc) => {
 			const commentsMap = getCommentsMap(doc);
 			if (!getThread(commentsMap, threadId)) {
-				return { ok: false, error: 'Thread not found', status: 404 };
+				return { ok: false, error: st('server.comments.threadNotFound'), status: 404 };
 			}
 			const reply: CommentMessage = {
 				id: 'msg_' + cryptoRandomId(),
@@ -192,21 +193,21 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ ok: true });
 	}
 
-	throw error(400, 'Unknown comments mode');
+	throw error(400, st('server.comments.unknownMode'));
 };
 
 export const PATCH: RequestHandler = async ({ request }) => {
 	const body = await request.json();
 	const tabId = typeof body?.tabId === 'string' ? body.tabId : '';
 	const threadId = typeof body?.threadId === 'string' ? body.threadId : '';
-	if (!isValidTabId(tabId)) throw error(400, 'Invalid tab id');
-	if (!threadId) throw error(400, 'threadId is required');
+	if (!isValidTabId(tabId)) throw error(400, st('server.comments.invalidTab'));
+	if (!threadId) throw error(400, st('server.comments.threadRequired'));
 	const resolved = body?.resolved === true;
 
 	const outcome = await mutateTabYDoc(tabId, (doc) => {
 		const commentsMap = getCommentsMap(doc);
 		if (!getThread(commentsMap, threadId)) {
-			return { ok: false, error: 'Thread not found', status: 404 };
+			return { ok: false, error: st('server.comments.threadNotFound'), status: 404 };
 		}
 		doc.transact(() => {
 			if (resolved) resolveThreadMarks(doc, threadId, 'dismissed');
@@ -221,12 +222,12 @@ export const PATCH: RequestHandler = async ({ request }) => {
 export const DELETE: RequestHandler = async ({ url }) => {
 	const tabId = url.searchParams.get('tabId') ?? '';
 	const threadId = url.searchParams.get('threadId') ?? '';
-	if (!isValidTabId(tabId)) throw error(400, 'Invalid tab id');
-	if (!threadId) throw error(400, 'threadId is required');
+	if (!isValidTabId(tabId)) throw error(400, st('server.comments.invalidTab'));
+	if (!threadId) throw error(400, st('server.comments.threadRequired'));
 
 	const outcome = await mutateTabYDoc(tabId, (doc) => {
 		const commentsMap = getCommentsMap(doc);
-		if (!commentsMap.has(threadId)) return { ok: false, error: 'Thread not found', status: 404 };
+		if (!commentsMap.has(threadId)) return { ok: false, error: st('server.comments.threadNotFound'), status: 404 };
 		doc.transact(() => {
 			resolveThreadMarks(doc, threadId, 'dismissed');
 			commentsMap.delete(threadId);

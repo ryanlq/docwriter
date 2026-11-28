@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, type Selection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { t } from '$lib/i18n/locale.svelte';
 
 interface LineRange {
 	readonly from: number;
@@ -270,7 +271,7 @@ function renderTableWidget(table: MarkdownTable): HTMLElement {
 
 	const label = document.createElement('div');
 	label.className = 'md-table-label';
-	label.textContent = 'Markdown table';
+	label.textContent = t('editor.table.label');
 	wrap.appendChild(label);
 
 	const scroller = document.createElement('div');
@@ -322,8 +323,8 @@ function renderTableSourceToggle(table: MarkdownTable, expanded: boolean, view: 
 	const button = document.createElement('button');
 	button.className = 'md-table-source-toggle-btn';
 	button.type = 'button';
-	button.textContent = expanded ? 'hide table source' : 'show table source';
-	button.setAttribute('aria-label', expanded ? 'Hide table source' : 'Show table source');
+	button.textContent = expanded ? t('editor.table.hideSource') : t('editor.table.showSource');
+	button.setAttribute('aria-label', expanded ? t('editor.table.hideAria') : t('editor.table.showAria'));
 	button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
 	button.addEventListener('click', (event) => {
 		event.preventDefault();

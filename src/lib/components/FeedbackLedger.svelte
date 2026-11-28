@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { t } from '$lib/i18n/locale.svelte';
 	import { Check, Edit3, HelpCircle, Circle, X } from 'lucide-svelte';
 	import type { FeedbackImportState } from '$lib/types';
 
@@ -81,13 +82,13 @@
 {#if importState && counts}
 	<div class="ledger">
 		<div class="ledger-header">
-			<span class="title">Feedback coverage</span>
-			<button class="dismiss-btn" onclick={dismiss}><X size={12} /></button>
+			<span class="title">{t('feedbackLedger.title')}</span>
+			<button class="dismiss-btn" onclick={dismiss} aria-label={t('common.close')} title={t('common.close')}><X size={12} /></button>
 		</div>
 		<div class="summary">
-			{counts.addressed} of {counts.total} addressed
+			{t('feedbackLedger.addressed', { done: counts.addressed, total: counts.total })}
 			{#if counts.untouched > 0}
-				<span class="untouched-badge">{counts.untouched} remaining</span>
+				<span class="untouched-badge">{t('feedbackLedger.remaining', { count: counts.untouched })}</span>
 			{/if}
 		</div>
 		<div class="progress-bar">

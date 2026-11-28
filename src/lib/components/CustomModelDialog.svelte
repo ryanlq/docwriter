@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		open: boolean;
@@ -25,14 +26,14 @@
 
 	const placeholder = $derived(
 		provider === 'openai'
-			? 'e.g. gpt-5.5, gpt-5.4-mini'
+			? t('modelDialog.ph.openai')
 			: provider === 'codex'
-				? 'e.g. gpt-5.5, gpt-5.3-codex'
-			: provider === 'claude'
-				? 'e.g. claude-opus-5-5, claude-sonnet-5-5'
-				: provider === 'cursor'
-					? 'e.g. composer-2.5'
-					: 'e.g. ollama/llama3.1'
+				? t('modelDialog.ph.codex')
+				: provider === 'claude'
+					? t('modelDialog.ph.claude')
+					: provider === 'cursor'
+						? t('modelDialog.ph.cursor')
+						: t('modelDialog.ph.other')
 	);
 
 	function submit() {
@@ -69,11 +70,11 @@
 			onclick={(e) => e.stopPropagation()}
 		>
 			<div class="dialog-header">
-				<span id="custom-model-title">Custom model</span>
+				<span id="custom-model-title">{t('modelDialog.title')}</span>
 			</div>
 			<div class="dialog-body">
 				<p class="hint">
-					Enter a model ID for the <strong>{provider}</strong> provider. It’s added to the menu and selected.
+					{t('modelDialog.hint', { provider })}
 				</p>
 				<input
 					bind:this={inputEl}
@@ -92,8 +93,8 @@
 				{/if}
 			</div>
 			<div class="dialog-footer">
-				<button class="btn-secondary" onclick={onClose}>Cancel</button>
-				<button class="btn-primary" disabled={!value.trim()} onclick={submit}>Use model</button>
+				<button class="btn-secondary" onclick={onClose}>{t('common.cancel')}</button>
+				<button class="btn-primary" disabled={!value.trim()} onclick={submit}>{t('modelDialog.use')}</button>
 			</div>
 		</div>
 	</div>

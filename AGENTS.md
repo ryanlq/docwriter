@@ -26,7 +26,7 @@ npm install
 node bin/docwriter-dev.js ~/writing/docwriter-test
 ```
 
-If you do not have that Node version, run `nvm install` first. Keep the terminal open; save application code changes to see them in the browser at `http://127.0.0.1:5173`. Your writing is in the folder you specified.
+如果你没有那个 Node 版本，先运行 `nvm install`。保持终端开着，保存应用代码的改动后，就能在浏览器 `http://127.0.0.1:5173` 里看到。你写的内容在你指定的文件夹里。
 
 Use `npm run dev` if you want the repository itself as your writing workspace. You need port 3001 for document sync; if the editor is blank, check the terminal for a sync server error.
 

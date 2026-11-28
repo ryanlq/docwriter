@@ -28,6 +28,7 @@
 		MoreHorizontal
 	} from 'lucide-svelte';
 	import { showAlert, showConfirm } from '$lib/dialogs';
+	import { t } from '$lib/i18n/locale.svelte';
 	import { isBinaryPath } from '$lib/shared/file-kinds';
 
 	interface Props {
@@ -266,7 +267,7 @@
 	async function doRename(entry: FileEntry) {
 		closeMenu();
 		const oldBase = entry.name;
-		const next = window.prompt(`Rename "${entry.path}" to:`, oldBase);
+		const next = window.prompt(t('files.renamePrompt', { path: entry.path }), oldBase);
 		if (!next || next.trim() === '' || next.trim() === oldBase) return;
 		const parent = parentOf(entry.path);
 		const toPath = parent ? `${parent}/${next.trim()}` : next.trim();
@@ -278,24 +279,24 @@
 			});
 			if (!res.ok) {
 				await showAlert(await apiErrorMessage(res, 'rename'), {
-					title: res.status === 409 ? 'That name is taken' : 'Rename failed'
+					title: res.status === 409 ? t('files.nameTaken') : t('files.renameFailed')
 				});
 				return;
 			}
 			await refreshFolder(parent);
 			onRenamed?.(entry.path, toPath);
 		} catch (e) {
-			await showAlert(e instanceof Error ? e.message : String(e), { title: 'Rename failed' });
+			await showAlert(e instanceof Error ? e.message : String(e), { title: t('files.renameFailed') });
 		}
 	}
 
 	async function doDelete(entry: FileEntry) {
 		closeMenu();
 		const ok = await showConfirm(
-			`Delete "${entry.path}"?\n\nThis permanently removes ${
-				entry.kind === 'folder' ? 'the folder and all its contents' : 'the file'
-			} from disk. You won't be able to recover it.`,
-			{ title: 'Delete', confirmLabel: 'Delete', danger: true }
+			entry.kind === 'folder'
+				? t('files.deleteConfirmFolder', { path: entry.path })
+				: t('files.deleteConfirmFile', { path: entry.path }),
+			{ title: t('files.deleteTitle'), confirmLabel: t('files.deleteTitle'), danger: true }
 		);
 		if (!ok) return;
 		try {
@@ -307,7 +308,7 @@
 			await refreshFolder(parentOf(entry.path));
 			onDeleted?.(entry.path);
 		} catch (e) {
-			await showAlert(e instanceof Error ? e.message : String(e), { title: 'Delete failed' });
+			await showAlert(e instanceof Error ? e.message : String(e), { title: t('files.deleteFailed') });
 		}
 	}
 
@@ -319,8 +320,8 @@
 	function copyPath(entry: FileEntry) {
 		closeMenu();
 		void navigator.clipboard?.writeText(entry.path).catch(() => {
-			void showAlert(`Could not copy automatically. The path is:\n\n${entry.path}`, {
-				title: 'Copy path'
+			void showAlert(t('files.copyPathFailed', { path: entry.path }), {
+				title: t('files.copyPathTitle')
 			});
 		});
 	}
@@ -331,10 +332,9 @@
 			return;
 		}
 		if (entry.binary) {
-			void showAlert(
-				`“${entry.name}” is a binary file (image, archive, media, or office document). DocWriter edits plain text, so it can't be opened here.\n\nIf you need its content, convert it to Markdown or plain text first and open that copy.`,
-				{ title: 'Not an editable document' }
-			);
+			void showAlert(t('files.binaryBody', { name: entry.name }), {
+				title: t('files.binaryTitle')
+			});
 			return;
 		}
 		onOpenFile?.(entry);
@@ -475,7 +475,7 @@
 			});
 			if (!res.ok) {
 				await showAlert(await apiErrorMessage(res, 'move'), {
-					title: res.status === 409 ? 'That name is taken' : 'Move failed'
+					title: res.status === 409 ? t('files.nameTaken') : t('files.moveFailed')
 				});
 				return;
 			}
@@ -484,7 +484,7 @@
 			if (selectedPath === from) selectedPath = to;
 			onRenamed?.(from, to);
 		} catch (e) {
-			await showAlert(e instanceof Error ? e.message : String(e), { title: 'Move failed' });
+			await showAlert(e instanceof Error ? e.message : String(e), { title: t('files.moveFailed') });
 		}
 	}
 
@@ -572,7 +572,7 @@
 				// Keep the draft (and the user's typing) so they can fix the
 				// name instead of starting over.
 				await showAlert(await apiErrorMessage(res, 'create'), {
-					title: res.status === 409 ? 'That name is taken' : 'Create failed'
+					title: res.status === 409 ? t('files.nameTaken') : t('files.createFailed')
 				});
 				return;
 			}
@@ -596,7 +596,7 @@
 				});
 			}
 		} catch (e) {
-			await showAlert(e instanceof Error ? e.message : String(e), { title: 'Create failed' });
+			await showAlert(e instanceof Error ? e.message : String(e), { title: t('files.createFailed') });
 		} finally {
 			createBusy = false;
 		}
@@ -613,24 +613,24 @@
 	ondrop={onDropRoot}
 >
 	<div class="tree-header-row">
-		<div class="tree-header">Files</div>
+		<div class="tree-header">{t('files.title')}</div>
 		<div class="tree-actions">
 			<button
 				class="tree-action-btn"
-				title={showSystem ? 'Hide system files' : 'Show system files'}
-				aria-label={showSystem ? 'Hide system files' : 'Show system files'}
+				title={showSystem ? t('files.hideSystem') : t('files.showSystem')}
+				aria-label={showSystem ? t('files.hideSystem') : t('files.showSystem')}
 				aria-pressed={showSystem}
 				onclick={() => (showSystem = !showSystem)}
 			>
 				{#if showSystem}<EyeOff size={13} />{:else}<Eye size={13} />{/if}
 			</button>
-			<button class="tree-action-btn" title="New file" aria-label="New file" onclick={() => beginCreate('file')}>
+			<button class="tree-action-btn" title={t('files.newFile')} aria-label={t('files.newFile')} onclick={() => beginCreate('file')}>
 				<FilePlus2 size={13} />
 			</button>
 			<button
 				class="tree-action-btn"
-				title="New folder"
-				aria-label="New folder"
+				title={t('files.newFolder')}
+				aria-label={t('files.newFolder')}
 				onclick={() => beginCreate('folder')}
 			>
 				<FolderPlus size={13} />
@@ -641,13 +641,13 @@
 		<div class="tree-error">{treeError}</div>
 	{/if}
 	{#if visibleRootEntries === null}
-		<div class="tree-empty">Loading…</div>
+		<div class="tree-empty">{t('files.loading')}</div>
 	{:else if visibleRootEntries.length === 0}
 		<div class="tree-empty-block">
-			<div class="tree-empty">Empty workspace.</div>
+			<div class="tree-empty">{t('files.emptyWorkspace')}</div>
 			<div class="tree-empty-actions">
-				<button class="tree-empty-btn" onclick={() => beginCreate('file')}>New file</button>
-				<button class="tree-empty-btn" onclick={() => beginCreate('folder')}>New folder</button>
+				<button class="tree-empty-btn" onclick={() => beginCreate('file')}>{t('files.newFile')}</button>
+				<button class="tree-empty-btn" onclick={() => beginCreate('folder')}>{t('files.newFolder')}</button>
 			</div>
 			{#if createDraft && createDraft.parentPath === ''}
 				<ul class="tree-list">
@@ -683,29 +683,29 @@
 				role="menuitem"
 				onclick={() => doNewChild(menu!.entry, 'file')}
 			>
-				New file…
+				{t('files.newFileEllipsis')}
 			</button>
 			<button
 				class="file-tree-menu-item"
 				role="menuitem"
 				onclick={() => doNewChild(menu!.entry, 'folder')}
 			>
-				New folder…
+				{t('files.newFolderEllipsis')}
 			</button>
 			<div class="file-tree-menu-divider" role="separator"></div>
 		{/if}
 		<button class="file-tree-menu-item" role="menuitem" onclick={() => doRename(menu!.entry)}>
-			Rename…
+			{t('files.rename')}
 		</button>
 		<button class="file-tree-menu-item" role="menuitem" onclick={() => copyPath(menu!.entry)}>
-			Copy path
+			{t('files.copyPath')}
 		</button>
 		<button
 			class="file-tree-menu-item danger"
 			role="menuitem"
 			onclick={() => doDelete(menu!.entry)}
 		>
-			Delete
+			{t('files.delete')}
 		</button>
 	</div>
 {/if}
@@ -749,8 +749,8 @@
 			<span class="tree-name">{entry.name}</span>
 			<button
 				class="row-more"
-				aria-label="More actions for {entry.name}"
-				title="More actions"
+				aria-label={t('files.moreActionsFor', { name: entry.name })}
+				title={t('files.moreActions')}
 				onclick={(e) => {
 					e.stopPropagation();
 					const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -763,7 +763,7 @@
 		</div>
 		{#if entry.kind === 'folder' && st?.expanded}
 			{#if st.loading}
-				<div class="tree-empty indented" style:padding-left="{18 + depth * 14}px">Loading…</div>
+				<div class="tree-empty indented" style:padding-left="{18 + depth * 14}px">{t('files.loading')}</div>
 			{:else if st.children && st.children.length > 0}
 				<ul class="tree-list">
 					{#if createDraft && createDraft.parentPath === entry.path}
@@ -780,7 +780,7 @@
 					</ul>
 				{:else}
 					<div class="tree-empty indented" style:padding-left="{18 + depth * 14}px">
-						(empty)
+						{t('files.emptyFolder')}
 					</div>
 				{/if}
 			{/if}
@@ -798,7 +798,7 @@
 				class="tree-inline-input"
 				bind:this={createInput}
 				bind:value={createDraft!.value}
-				placeholder={createDraft?.kind === 'folder' ? 'New folder' : 'New file'}
+				placeholder={createDraft?.kind === 'folder' ? t('files.newFolder') : t('files.newFile')}
 				onblur={commitCreate}
 				onkeydown={(e) => {
 					if (e.key === 'Enter') {

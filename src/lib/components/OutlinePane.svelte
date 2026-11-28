@@ -5,6 +5,7 @@
 	import { activeTab } from '$lib/stores';
 	import { getYDocForTab } from '$lib/yjs-doc';
 	import { serializeFragment as plainTextFromFragment } from '$lib/shared/ydoc-codec';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		showOutline?: boolean;
@@ -14,22 +15,39 @@
 	let md = $state('');
 	let observedFragment: Y.XmlFragment | null = null;
 	let observedHandler: (() => void) | null = null;
+	let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function detachOutlineObserver() {
-		if (observedFragment && observedHandler) observedFragment.unobserve(observedHandler);
+		if (observedFragment && observedHandler) observedFragment.unobserveDeep(observedHandler);
 		observedFragment = null;
 		observedHandler = null;
+		if (syncTimer) {
+			clearTimeout(syncTimer);
+			syncTimer = null;
+		}
 	}
 
 	function attachOutlineObserver(tabId: string | null) {
 		detachOutlineObserver();
 		if (!tabId) { md = ''; return; }
 		const fragment = getYDocForTab(tabId).getXmlFragment('default');
-		const sync = () => { md = plainTextFromFragment(fragment); };
-		sync();
-		fragment.observe(sync);
+		const syncNow = () => { md = plainTextFromFragment(fragment); };
+		// Typing happens INSIDE paragraph elements, so a shallow `observe`
+		// never fires for it — only whole-paragraph inserts/deletes reach
+		// that level, which left the outline frozen until the next tab
+		// switch. `observeDeep` sees text edits; debounce so a long document
+		// isn't re-serialized on every keystroke.
+		const scheduleSync = () => {
+			if (syncTimer) clearTimeout(syncTimer);
+			syncTimer = setTimeout(() => {
+				syncTimer = null;
+				syncNow();
+			}, 120);
+		};
+		syncNow();
+		fragment.observeDeep(scheduleSync);
 		observedFragment = fragment;
-		observedHandler = sync;
+		observedHandler = scheduleSync;
 	}
 
 	interface Heading { level: number; text: string; }
@@ -66,9 +84,9 @@
 <div class="outline-pane">
 	{#if showOutline}
 		<div class="section">
-			<div class="section-header">Outline</div>
+			<div class="section-header">{t('app.sidebar.outline')}</div>
 			{#if toc.length === 0}
-				<div class="empty">No headings yet.</div>
+				<div class="empty">{t('outline.empty')}</div>
 			{:else}
 				<div class="toc">
 					{#each toc as h}

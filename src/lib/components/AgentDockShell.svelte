@@ -15,6 +15,7 @@
 	} from '$lib/stores';
 	import { tooltip } from '$lib/actions/tooltip';
 	import { modEnterLabel } from '$lib/keyboard';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		onNewSession?: () => void | Promise<void>;
@@ -152,8 +153,8 @@
 		<div class="dock-panel">
 			{#if !authConfigured}
 				<div class="auth-strip" role="status">
-					<span>AI is not connected — no key or saved login.</span>
-					<button onclick={onSetupAuth}>Set up AI</button>
+					<span>{t('dock.notConnected')}</span>
+					<button onclick={onSetupAuth}>{t('dock.setup')}</button>
 				</div>
 			{/if}
 			<FeedbackLedger />
@@ -187,15 +188,13 @@
 					onclick={handlePillClick}
 					ondblclick={handlePillDblClick}
 					aria-label={paused
-						? 'Agent paused'
+						? t('dock.ariaPaused')
 						: rendering
-							? 'Agent working'
+							? t('dock.ariaWorking')
 							: countdown > 0
-								? `Agent idle — auto-wake in ${countdown} seconds`
-								: 'Agent idle'}
-					use:tooltip={paused
-						? 'Agent paused — double-click to resume. Single-click does nothing while paused.'
-						: 'Open the agent dock. Double-click to pause the agent (no auto-wake / Wake up / chat).'}
+								? t('dock.ariaIdleCountdown', { seconds: countdown })
+								: t('dock.ariaIdle')}
+					use:tooltip={paused ? t('dock.tipPaused') : t('dock.tipOpen')}
 				>
 					<span
 						class="mascot-face"
@@ -210,16 +209,16 @@
 							<Cat size={16} strokeWidth={1.8} />
 						{/if}
 					</span>
-					<span class="dock-label">Agent</span>
+					<span class="dock-label">{t('dock.agent')}</span>
 					<span class="header-status" aria-hidden="true">
 						{#if paused}
-							<span class="paused-label">Paused</span>
+							<span class="paused-label">{t('dock.paused')}</span>
 						{:else if rendering}
 							<span class="bounce-dots"><span>.</span><span>.</span><span>.</span></span>
 						{:else if countdown > 0}
 							<span
 								class="countdown"
-								title="Auto-wake in {countdown}s — press {modEnterLabel} in the editor to wake the agent now"
+								title={t('dock.countdownTitle', { seconds: countdown, shortcut: modEnterLabel })}
 								>{countdown}s</span
 							>
 						{:else}
@@ -227,7 +226,7 @@
 						{/if}
 					</span>
 					{#if queued > 0 && !paused}
-						<span class="pill-badge" aria-label="{queued} message{queued === 1 ? '' : 's'} queued">{queued}</span>
+						<span class="pill-badge" aria-label={tn('dock.queuedAria', queued, { count: queued })}>{queued}</span>
 					{/if}
 				</button>
 			{/snippet}

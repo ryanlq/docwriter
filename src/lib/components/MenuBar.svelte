@@ -47,6 +47,7 @@
 
 <script lang="ts">
 	import { Check, ChevronRight } from 'lucide-svelte';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		menus: MenuSpec[];
@@ -156,7 +157,7 @@
 	});
 </script>
 
-<div class="menu-bar" role="menubar" aria-label="Main menu" bind:this={menuBarEl}>
+<div class="menu-bar" role="menubar" aria-label={t('menubar.aria')} bind:this={menuBarEl}>
 	{#each menus as menu, i (menu.label)}
 		<div class="menu">
 			<button

@@ -3,6 +3,8 @@
 	import { X, Plus, Play, Sparkles } from 'lucide-svelte';
 	import { agentHistory, activeTab } from '$lib/stores';
 	import { HOOK_TEMPLATES, type HookTemplate } from '$lib/shared/hook-templates';
+	import { t } from '$lib/i18n/locale.svelte';
+	import type { MessageKey } from '$lib/i18n/locale.svelte';
 
 	type HookEvent =
 		| 'PreToolUse'
@@ -248,6 +250,13 @@
 		}
 	}
 
+	function tplLabel(tpl: HookTemplate): string {
+		return t(`hooks.tpl.${tpl.id}.label` as MessageKey);
+	}
+	function tplDesc(tpl: HookTemplate): string {
+		return t(`hooks.tpl.${tpl.id}.desc` as MessageKey);
+	}
+
 	onMount(() => {
 		void load();
 	});
@@ -255,14 +264,14 @@
 
 <div class="hooks-panel">
 	<div class="panel-header">
-		<span class="panel-title">Hooks</span>
-		<span class="panel-subtitle">shell commands fired on agent events</span>
+		<span class="panel-title">{t('hooks.title')}</span>
+		<span class="panel-subtitle">{t('hooks.subtitle')}</span>
 	</div>
 
 	{#if loading}
-		<div class="empty">Loading…</div>
+		<div class="empty">{t('hooks.loading')}</div>
 	{:else if hooks.length === 0}
-		<div class="empty">No hooks yet. Add one below.</div>
+		<div class="empty">{t('hooks.empty')}</div>
 	{:else}
 		<div class="hook-list">
 			{#each hooks as hook (hook.id)}
@@ -288,10 +297,10 @@
 							class:set={!!hook.output}
 							type="text"
 							value={hook.output ?? ''}
-							placeholder="output file (optional) reveals the Preview button"
+							placeholder={t('hooks.outputPlaceholder')}
 							title={hook.output
-								? `Output: ${hook.output} — Preview button is enabled for any matching tab`
-								: 'Add an output path (e.g. main.pdf) to enable the Preview button for matching tabs'}
+								? t('hooks.outputTitleSet', { file: hook.output })
+								: t('hooks.outputTitleUnset')}
 							disabled={hook.enabled === false}
 							onblur={(e) => updateOutput(hook.id, (e.currentTarget as HTMLInputElement).value)}
 							onkeydown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }}
@@ -303,10 +312,10 @@
 							onclick={() => runNow(hook)}
 							disabled={running[hook.id] || hook.enabled === false}
 							title={hook.enabled === false
-								? 'Hook is disabled — enable it first'
+								? t('hooks.disabled')
 								: running[hook.id]
-									? 'Running…'
-									: 'Run this hook now (uses the active tab as {{file}})'}
+									? t('hooks.running')
+									: t('hooks.runNow')}
 						>
 							<Play size={11} />
 						</button>
@@ -317,7 +326,7 @@
 								onchange={() => toggleHook(hook.id)}
 							/>
 						</label>
-						<button class="remove-btn" onclick={() => removeHook(hook.id)} title="Remove">
+						<button class="remove-btn" onclick={() => removeHook(hook.id)} title={t('common.remove')}>
 							<X size={12} />
 						</button>
 					</div>
@@ -327,10 +336,10 @@
 	{/if}
 
 	<div class="add-form">
-		<div class="templates-row" role="group" aria-label="Add from template">
+		<div class="templates-row" role="group" aria-label={t('hooks.templatesAria')}>
 			<span class="templates-label">
 				<Sparkles size={11} />
-				Templates
+				{t('hooks.templates')}
 			</span>
 			<div class="templates-chips">
 				{#each HOOK_TEMPLATES as t (t.id)}
@@ -338,8 +347,8 @@
 						type="button"
 						class="template-chip"
 						onclick={() => applyTemplate(t)}
-						title={t.description}
-					>{t.label}</button>
+						title={tplDesc(t)}
+					>{tplLabel(t)}</button>
 				{/each}
 			</div>
 		</div>
@@ -352,21 +361,21 @@
 			<input
 				class="matcher-input"
 				bind:value={newMatcher}
-				placeholder="matcher (optional, e.g. Edit|Write)"
+				placeholder={t('hooks.matcherPlaceholder')}
 			/>
 		</div>
 		<div class="form-row">
 			<input
 				class="command-input"
 				bind:value={newCommand}
-				placeholder="command (e.g. pdflatex main.tex)"
+				placeholder={t('hooks.commandPlaceholder')}
 				onkeydown={(e) => e.key === 'Enter' && addHook()}
 			/>
 			<button
 				class="add-btn"
 				onclick={addHook}
 				disabled={!newCommand.trim()}
-				aria-label="Add hook"
+				aria-label={t('hooks.addAria')}
 			>
 				<Plus size={13} />
 			</button>
@@ -375,12 +384,12 @@
 			<input
 				class="command-input"
 				bind:value={newOutput}
-				placeholder="output file (optional) reveals the Preview button"
+				placeholder={t('hooks.outputPlaceholder')}
 				onkeydown={(e) => e.key === 'Enter' && addHook()}
 			/>
 		</div>
 		<div class="form-hint">
-			Templating: <code>{'{{file}}'}</code> = edited file path, <code>{'{{stem}}'}</code> = file without extension, <code>{'{{tool}}'}</code> = tool name. <strong>Filling the output field</strong> (PDF, HTML, image) reveals a Preview button in the editor that opens a popup window. It auto-reloads with scroll preserved each time the hook finishes.
+			{t('hooks.templating')} <code>{'{{file}}'}</code> {t('hooks.eqEditedFile')}, <code>{'{{stem}}'}</code> {t('hooks.eqNoExt')}, <code>{'{{tool}}'}</code> {t('hooks.eqTool')}. {t('hooks.outputHint')}
 		</div>
 	</div>
 </div>

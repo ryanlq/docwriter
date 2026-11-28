@@ -8,12 +8,14 @@ import {
 	dbSetSessionId,
 	dbSetEditorSoftWrap,
 	dbSetEditorLineNumbers,
+	dbSetLocale,
 	dbSetTheme,
 	kvGet
 } from './db-writes';
 import { listOpenTabs } from './documents-store';
 import { actionIdForLabel } from '$lib/shared/stable-id';
 import { resolveThemeName } from '$lib/themes';
+import { isLocale, type Locale } from '$lib/i18n/translate';
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Rule } from '$lib/types';
 import { getDb } from './db';
 import { syncRulesToClaudeMemory } from './claude-memory';
@@ -203,6 +205,17 @@ export function getTheme(): string {
 
 export function setTheme(theme: string) {
 	dbSetTheme(resolveThemeName(theme));
+}
+
+/** Interface language. Stored in the workspace kv table so the choice is
+ * shared by every browser tab and survives restarts, like the theme. */
+export function getLocale(): Locale {
+	const raw = kvGet('locale');
+	return isLocale(raw) ? raw : 'en';
+}
+
+export function setLocale(locale: Locale) {
+	if (isLocale(locale)) dbSetLocale(locale);
 }
 
 export function getTabsState(): TabsState {

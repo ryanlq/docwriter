@@ -40,6 +40,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { t } from '$lib/i18n/locale.svelte';
 
 interface ImageToken {
 	readonly kind: 'image';
@@ -348,7 +349,7 @@ function renderImageWidget(token: ImageToken): HTMLElement {
 		wrap.classList.add('media-thumb-error');
 		const note = document.createElement('div');
 		note.className = 'media-thumb-error-label';
-		note.textContent = `Couldn't load ${token.src}`;
+		note.textContent = t('editor.media.loadFailed', { src: token.src });
 		wrap.replaceChildren(note);
 	});
 	wrap.appendChild(img);
@@ -362,20 +363,20 @@ function renderSvgWidget(block: SvgBlock): HTMLElement {
 
 	const label = document.createElement('div');
 	label.className = 'media-svg-label';
-	label.textContent = 'SVG preview';
+	label.textContent = t('editor.media.svgPreview');
 	wrap.appendChild(label);
 
 	const img = document.createElement('img');
 	img.className = 'media-thumb media-svg-thumb';
 	img.loading = 'eager';
-	img.alt = 'SVG preview';
+	img.alt = t('editor.media.svgPreview');
 	img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(block.markup)}`;
 	img.draggable = false;
 	img.addEventListener('error', () => {
 		wrap.classList.add('media-thumb-error');
 		const note = document.createElement('div');
 		note.className = 'media-thumb-error-label';
-		note.textContent = "Couldn't render SVG preview";
+		note.textContent = t('editor.media.svgRenderFailed');
 		wrap.replaceChildren(note);
 	});
 	wrap.appendChild(img);
@@ -397,8 +398,8 @@ function renderSvgSourceToggle(block: SvgBlock, expanded: boolean, view: EditorV
 	const button = document.createElement('button');
 	button.className = 'svg-source-toggle-btn';
 	button.type = 'button';
-	button.textContent = expanded ? 'hide SVG source' : 'show SVG source';
-	button.setAttribute('aria-label', expanded ? 'Hide SVG source' : 'Show SVG source');
+	button.textContent = expanded ? t('editor.media.hideSource') : t('editor.media.showSource');
+	button.setAttribute('aria-label', expanded ? t('editor.media.hideAria') : t('editor.media.showAria'));
 	button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
 	button.addEventListener('click', (event) => {
 		event.preventDefault();

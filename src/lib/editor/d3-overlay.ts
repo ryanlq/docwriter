@@ -13,6 +13,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { t } from '$lib/i18n/locale.svelte';
 
 interface BlockLineRange {
 	readonly from: number;
@@ -211,7 +212,7 @@ function renderD3Widget(block: D3Block): HTMLElement {
 
 	const label = document.createElement('span');
 	label.className = 'd3-widget-label';
-	label.textContent = 'D3 Diagram';
+	label.textContent = t('editor.d3.label');
 	toolbar.appendChild(label);
 
 	wrap.appendChild(toolbar);
@@ -254,8 +255,8 @@ function renderCodeToggle(block: D3Block, expanded: boolean, view: EditorView): 
 	const button = document.createElement('button');
 	button.className = 'd3-code-toggle-btn';
 	button.type = 'button';
-	button.textContent = expanded ? 'hide source' : 'show source';
-	button.setAttribute('aria-label', expanded ? 'Hide D3 source' : 'Show D3 source');
+	button.textContent = expanded ? t('editor.d3.hideSource') : t('editor.d3.showSource');
+	button.setAttribute('aria-label', expanded ? t('editor.d3.hideAria') : t('editor.d3.showAria'));
 	button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
 	button.addEventListener('click', (e) => {
 		e.preventDefault();

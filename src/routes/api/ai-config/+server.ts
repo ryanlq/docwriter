@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { readAiConfig, writeAiConfig } from '$lib/server/ai-config';
+import { st } from '$lib/server/i18n';
 
 /** Connection metadata + live credential health. No secrets are returned. */
 export const GET: RequestHandler = async () => {
@@ -13,7 +14,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	try {
 		body = await request.json();
 	} catch {
-		return json({ error: 'invalid JSON body' }, { status: 400 });
+		return json({ error: st('server.invalidJson') }, { status: 400 });
 	}
 	try {
 		return json(writeAiConfig(body));

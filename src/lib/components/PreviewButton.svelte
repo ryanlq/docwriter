@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Columns2, ExternalLink } from 'lucide-svelte';
 	import { selectedTheme } from '$lib/stores';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	/**
 	 * Top-right floating preview button. On click, opens /preview in a
@@ -75,9 +76,9 @@
 
 {#if outputPath}
 	<div class="preview-control" class:with-split={!!onOpenSplit}>
-		<button class="preview-btn" class:icon-only={compact} onclick={openPreview} title={`Open preview window: ${outputPath.split('/').pop()}`} aria-label="Open preview window">
+		<button class="preview-btn" class:icon-only={compact} onclick={openPreview} title={t('preview.openTitle', { name: outputPath.split('/').pop() ?? '' })} aria-label={t('preview.openAria')}>
 			<ExternalLink size={12} />
-			{#if !compact}<span>Preview window</span>{/if}
+			{#if !compact}<span>{t('preview.window')}</span>{/if}
 		</button>
 		{#if onOpenSplit}
 			<button
@@ -86,8 +87,8 @@
 				onclick={() => {
 					if (outputPath) onOpenSplit?.(outputPath);
 				}}
-				title={`Open side preview: ${outputPath.split('/').pop()}`}
-				aria-label="Open side preview"
+				title={t('preview.sideTitle', { name: outputPath.split('/').pop() ?? '' })}
+				aria-label={t('preview.sideAria')}
 			>
 				<Columns2 size={13} />
 			</button>

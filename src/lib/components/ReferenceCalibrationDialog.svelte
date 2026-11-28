@@ -30,6 +30,7 @@
 		StyleReferenceRole
 	} from '$lib/style-profile';
 	import { isActiveProposition } from '$lib/style-profile';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 
 	interface ReferenceItem {
 		id: string;
@@ -107,10 +108,10 @@
 	/** Why a proposition is not in the skill, in the reader's terms rather than
 	 *  the status name stored on it. */
 	function inactiveReason(status: PropositionStatus): string {
-		if (status === 'pending') return 'Waiting on your pick';
-		if (status === 'disabled') return 'You removed it';
-		if (status === 'not-actionable') return 'Too vague to act on';
-		if (status === 'skipped') return 'You skipped it';
+		if (status === 'pending') return t('styleCal.reasonPending');
+		if (status === 'disabled') return t('styleCal.reasonDisabled');
+		if (status === 'not-actionable') return t('styleCal.reasonVague');
+		if (status === 'skipped') return t('styleCal.reasonSkipped');
 		return titleCase(status);
 	}
 	const analysisActivities = $derived.by((): AnalysisActivity[] => {
@@ -128,15 +129,15 @@
 		const items: AnalysisActivity[] = [
 			{
 				id: 'sources',
-				title: 'Sources prepared',
-				description: `Reading and normalizing ${selectedCount} kept source${selectedCount === 1 ? '' : 's'}.`,
+				title: t('styleCal.sourcesPrepared'),
+				description: tn('styleCal.sourcesPreparedDesc', selectedCount, { count: selectedCount }),
 				status: thresholdStatus(20, 0),
 				icon: 'sources'
 			},
 			{
 				id: 'measurements',
-				title: 'Measurements computed',
-				description: 'Measuring words, sentences, figures, cohesion, context, and document conventions.',
+				title: t('styleCal.measurementsComputed'),
+				description: t('styleCal.measurementsDesc'),
 				status: thresholdStatus(35, 12),
 				icon: 'measurements'
 			}
@@ -144,20 +145,20 @@
 
 		const specialistCopy: Record<SpecialistRunState['id'], { title: string; description: string }> = {
 			lexis: {
-				title: 'Lexis specialist',
-				description: 'Reviewing word choice, register, vocabulary texture, and signature phrasing.'
+				title: t('styleCal.lexisTitle'),
+				description: t('styleCal.lexisDesc')
 			},
 			grammar: {
-				title: 'Grammar specialist',
-				description: 'Reviewing sentences, clauses, phrase structure, voice, and punctuation.'
+				title: t('styleCal.grammarTitle'),
+				description: t('styleCal.grammarDesc')
 			},
 			discourse: {
-				title: 'Discourse specialist',
-				description: 'Reviewing figures, cohesion, reader relationship, evidence, and other voices.'
+				title: t('styleCal.discourseTitle'),
+				description: t('styleCal.discourseDesc')
 			},
 			synthesis: {
-				title: 'Guidance combined',
-				description: 'Combining grounded propositions and removing duplicates.'
+				title: t('styleCal.synthesisTitle'),
+				description: t('styleCal.synthesisDesc')
 			}
 		};
 		for (const specialist of currentRun.specialists.filter((item) => item.id !== 'synthesis')) {
@@ -204,7 +205,7 @@
 			}
 			run = summary?.profile?.lastRun ?? run;
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not load writing references.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errLoad');
 		} finally {
 			loading = false;
 		}
@@ -286,7 +287,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not add that passage.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errAdd');
 		} finally {
 			addingSample = false;
 		}
@@ -307,7 +308,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not remove the reference.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errRemove');
 		} finally {
 			busyId = null;
 		}
@@ -327,7 +328,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not read the reference.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errRead');
 		} finally {
 			previewLoading = false;
 		}
@@ -345,7 +346,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not save the extracted text.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errSave');
 		} finally {
 			previewLoading = false;
 		}
@@ -411,7 +412,7 @@
 			run = data.run;
 			connectRun(run!.id);
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not start style analysis.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errStart');
 		} finally {
 			startingAnalysis = false;
 		}
@@ -428,7 +429,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not clear the analysis.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errClear');
 		}
 	}
 
@@ -452,7 +453,7 @@
 			step = 'active';
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not upload the skill.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errUpload');
 		} finally {
 			uploadingSkill = false;
 			input.value = '';
@@ -525,7 +526,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not generate the comparison.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errGenerate');
 		} finally {
 			busyId = null;
 		}
@@ -548,7 +549,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not save the comparison.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errSaveComparison');
 		} finally {
 			busyId = null;
 		}
@@ -565,7 +566,7 @@
 			await loadAll();
 			onChanged?.();
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not update the proposition.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errUpdate');
 		} finally {
 			busyId = null;
 		}
@@ -596,7 +597,7 @@
 			onChanged?.();
 			onFinalized?.(data?.profile?.skillId ?? 'author-style');
 		} catch (cause) {
-			errorMessage = cause instanceof Error ? cause.message : 'Could not finalize the style.';
+			errorMessage = cause instanceof Error ? cause.message : t('styleCal.errFinalize');
 		} finally {
 			finalizing = false;
 			showGlobalPrompt = false;
@@ -605,11 +606,11 @@
 	}
 
 	function activityStatusLabel(status: ActivityStatus): string {
-		if (status === 'completed') return 'Done';
-		if (status === 'running') return 'Working';
-		if (status === 'error') return 'Needs attention';
-		if (status === 'cancelled') return 'Stopped';
-		return 'Waiting';
+		if (status === 'completed') return t('styleCal.statusDone');
+		if (status === 'running') return t('styleCal.statusWorking');
+		if (status === 'error') return t('styleCal.statusAttention');
+		if (status === 'cancelled') return t('styleCal.statusStopped');
+		return t('styleCal.statusWaiting');
 	}
 
 	function titleCase(value: string): string {
@@ -617,7 +618,7 @@
 	}
 
 	function sourceKindLabel(reference: ReferenceItem): string {
-		return reference.format ? `Pasted sample · ${reference.format}` : 'Pasted sample';
+		return reference.format ? t('styleCal.pastedSample', { format: reference.format }) : t('styleCal.pastedSampleNoFormat');
 	}
 
 	function closeOnBackdrop(event: MouseEvent) {
@@ -643,33 +644,33 @@
 		>
 			<div class="dialog-header">
 				{#if step === 'welcome'}
-					<span id="reference-dialog-title">Style setup</span>
+					<span id="reference-dialog-title">{t('styleCal.titleSetup')}</span>
 					<div class="header-actions">
-						<button class="icon-btn" onclick={onClose} aria-label="Close"><X size={14} /></button>
+						<button class="icon-btn" onclick={onClose} aria-label={t('common.close')}><X size={14} /></button>
 					</div>
 				{:else}
-					<span id="reference-dialog-title">Calibrate your style</span>
+					<span id="reference-dialog-title">{t('styleCal.titleCalibrate')}</span>
 					<div class="header-actions">
-						<button class="icon-btn" onclick={onClose} aria-label="Close style calibration"><X size={14} /></button>
+						<button class="icon-btn" onclick={onClose} aria-label={t('styleCal.closeCalibrate')}><X size={14} /></button>
 					</div>
 				{/if}
 			</div>
 
 			{#if step !== 'welcome'}
-				<nav class="steps" aria-label="Style sample setup steps">
+				<nav class="steps" aria-label={t('styleCal.stepsAria')}>
 					<button class:current={step === 'sources'} onclick={() => (step = 'sources')}>
 						<span class="step-num">1</span>
-						Sources
+						{t('styleCal.stepSources')}
 						{#if references.length > 0}<span class="count-chip">{references.length}</span>{/if}
 					</button>
 					<button class:current={step === 'review'} onclick={() => (step = 'review')}>
 						<span class="step-num">2</span>
-						Analyze
+						{t('styleCal.stepAnalyze')}
 						{#if pendingTrials.length > 0}<span class="count-chip">{pendingTrials.length}</span>{/if}
 					</button>
 					<button class:current={step === 'active'} onclick={() => (step = 'active')}>
 						<span class="step-num">3</span>
-						{summary?.hasUnpublishedChanges ? 'Style draft' : 'Active skill'}
+						{summary?.hasUnpublishedChanges ? t('styleCal.stepDraft') : t('styleCal.stepActive')}
 						{#if activePropositions.length > 0}<span class="count-chip">{activePropositions.length}</span>{/if}
 					</button>
 				</nav>
@@ -677,10 +678,10 @@
 
 			{#if showGlobalPrompt}
 				<div class="global-prompt">
-					<p>Save this style to your global Claude Code skills (<code>~/.claude/skills/</code>) so it works in every project?</p>
+					<p>{t('styleCal.globalPromptPre')}<code>~/.claude/skills/</code>{t('styleCal.globalPromptPost')}</p>
 					<div class="global-prompt-actions">
-						<button class="btn" onclick={() => pendingFinalizeResolve?.(false)}>Just this project</button>
-						<button class="btn primary" onclick={() => pendingFinalizeResolve?.(true)}>Save globally</button>
+						<button class="btn" onclick={() => pendingFinalizeResolve?.(false)}>{t('styleCal.justProject')}</button>
+						<button class="btn primary" onclick={() => pendingFinalizeResolve?.(true)}>{t('styleCal.saveGlobally')}</button>
 					</div>
 				</div>
 			{/if}
@@ -694,23 +695,23 @@
 					<div class="step step-welcome">
 						<div class="welcome-inner">
 							<div class="welcome-hero">
-								<h2>Learn your writing style</h2>
-								<p>Paste a few samples of your writing and DocWriter will build a skill that matches your voice.</p>
+								<h2>{t('styleCal.welcomeTitle')}</h2>
+								<p>{t('styleCal.welcomeLede')}</p>
 							</div>
 							<div class="welcome-cards">
 								<button class="welcome-card" onclick={() => (step = 'sources')}>
 									<span class="welcome-card-icon"><FileStack size={22} /></span>
-									<h3>Add writing samples</h3>
-									<p>Paste 3–5 passages from your own writing. DocWriter will analyze your style and generate a skill for you.</p>
-									<span class="welcome-card-cta">Add samples</span>
+									<h3>{t('styleCal.addSamplesTitle')}</h3>
+									<p>{t('styleCal.addSamplesDesc')}</p>
+									<span class="welcome-card-cta">{t('styleCal.addSamplesCta')}</span>
 								</button>
 								<div class="welcome-card">
 									<span class="welcome-card-icon"><Upload size={22} /></span>
-									<h3>Upload a style skill</h3>
-									<p>Have a previously generated style skill? Upload the .zip to skip the analysis.</p>
+									<h3>{t('styleCal.uploadTitle')}</h3>
+									<p>{t('styleCal.uploadDesc')}</p>
 									<label class="btn primary welcome-upload-btn" class:disabled={uploadingSkill}>
 										{#if uploadingSkill}<LoaderCircle size={13} class="spinner" />{/if}
-										Upload .zip
+										{t('styleCal.uploadZip')}
 										<input type="file" accept=".zip" hidden onchange={handleSkillUpload} disabled={uploadingSkill} />
 									</label>
 								</div>
@@ -724,38 +725,38 @@
 						<div class="source-canvas">
 							{#if previewId}
 								{#if previewLoading}
-									<div class="empty"><LoaderCircle size={14} class="spinner" /> Reading</div>
+									<div class="empty"><LoaderCircle size={14} class="spinner" /> {t('styleCal.reading')}</div>
 								{:else}
 									<h2 class="canvas-title">
-										{previewReference?.description || previewReference?.label || 'Stored text'}
+										{previewReference?.description || previewReference?.label || t('styleCal.storedText')}
 									</h2>
-									<textarea class="canvas-text" bind:value={previewText} aria-label="Stored text"
+									<textarea class="canvas-text" bind:value={previewText} aria-label={t('styleCal.storedText')}
 									></textarea>
 									<div class="canvas-foot">
-										<span class="hint">Edit anything that came through wrong.</span>
-										<button class="btn primary" onclick={savePreview}>Save</button>
+										<span class="hint">{t('styleCal.editHint')}</span>
+										<button class="btn primary" onclick={savePreview}>{t('common.save')}</button>
 									</div>
 								{/if}
 							{:else}
 								<input
 									class="canvas-title-input"
 									bind:value={sampleDescription}
-									placeholder="What is this? e.g. paper introduction"
-									aria-label="What this passage is"
+									placeholder={t('styleCal.descPlaceholder')}
+									aria-label={t('styleCal.descAria')}
 								/>
 								<textarea
 									class="canvas-text"
 									bind:value={sampleText}
 									onkeydown={onComposerKeydown}
-									placeholder="Paste the writing here"
-									aria-label="Passage text"
+									placeholder={t('styleCal.pastePlaceholder')}
+									aria-label={t('styleCal.passageAria')}
 								></textarea>
 								<div class="canvas-foot">
 									<span class="hint">
 										{#if sampleWordCount > 0}
-											{sampleWordCount} words
+											{t('styleCal.words', { count: sampleWordCount })}
 										{:else}
-											Navigation text, dates, URLs and HTML are fine to leave in.
+											{t('styleCal.navNote')}
 										{/if}
 									</span>
 									<button class="btn primary" disabled={!canAddSample} onclick={addSample}>
@@ -768,14 +769,14 @@
 
 						<aside class="source-rail">
 							<div class="rail-head">
-								<span class="eyebrow">Your sources</span>
+								<span class="eyebrow">{t('styleCal.yourSources')}</span>
 								{#if previewId}
-									<button class="btn ghost" onclick={() => (previewId = null)}>Add source</button>
+									<button class="btn ghost" onclick={() => (previewId = null)}>{t('styleCal.addSource')}</button>
 								{/if}
 							</div>
 							<div class="rail-list">
 								{#if references.length === 0}
-									<p class="panel-empty">Nothing added yet. Aim for 3 - 5 samples.</p>
+									<p class="panel-empty">{t('styleCal.emptySources')}</p>
 								{:else}
 									{#each references as reference (reference.id)}
 										<div
@@ -796,14 +797,14 @@
 												class="icon-btn"
 												onclick={() => removeReference(reference)}
 												disabled={busyId === reference.id}
-												aria-label={`Remove ${reference.label}`}
+												aria-label={t('styleCal.removeSource', { label: reference.label })}
 											><X size={13} /></button>
 										</div>
 									{/each}
 								{/if}
 							</div>
 							{#if references.length > 0 && references.length < 3}
-								<span class="hint rail-hint">Three to five sources work best. Add {3 - references.length} more.</span>
+								<span class="hint rail-hint">{tn('styleCal.addMore', 3 - references.length, { count: 3 - references.length })}</span>
 							{/if}
 						</aside>
 					</div>
@@ -812,54 +813,53 @@
 						<aside class="analysis-column">
 							<div class="column-head">
 								<div class="head-copy">
-									<h3>Style analysis</h3>
+									<h3>{t('styleCal.analysisTitle')}</h3>
 								</div>
 								{#if analysisRunning || startingAnalysis}
 									{#if analysisRunning}
-										<button class="btn" onclick={cancelAnalysis}>Cancel</button>
+										<button class="btn" onclick={cancelAnalysis}>{t('common.cancel')}</button>
 									{:else}
-										<button class="btn" disabled>Starting…</button>
+										<button class="btn" disabled>{t('styleCal.starting')}</button>
 									{/if}
 								{:else}
 									{#if run}
-										<button class="btn" onclick={resetAnalysis}>Start over</button>
+										<button class="btn" onclick={resetAnalysis}>{t('styleCal.startOver')}</button>
 									{/if}
 									<button class="btn primary" disabled={selectedCount === 0} onclick={startAnalysis}>
-										{run ? 'Do another pass' : 'Run analysis'}
+										{run ? t('styleCal.doAnother') : t('styleCal.runAnalysis')}
 									</button>
 								{/if}
 							</div>
 							<p class="column-note">
-								Reading your writing and turning it into style guidance. This may take 10+ minutes,
-								so feel free to keep writing or do other things in the meantime.
+								{t('styleCal.columnNote')}
 							</p>
 
 							{#if startingAnalysis && !run}
 								<div class="progress-summary">
 									<div class="progress-top">
-										<strong>Starting…</strong>
-										<span>Setting up the analysis</span>
+										<strong>{t('styleCal.starting')}</strong>
+										<span>{t('styleCal.settingUp')}</span>
 									</div>
-									<div class="progress-track" aria-label="Starting analysis">
+									<div class="progress-track" aria-label={t('styleCal.startingAria')}>
 										<div class="progress-fill running" style:width="0%"></div>
 									</div>
 								</div>
 							{:else if run}
 								<div class="progress-summary">
 									<div class="progress-top">
-										<strong>{Math.round(run.progress)}% complete</strong>
+										<strong>{t('styleCal.percentComplete', { pct: Math.round(run.progress) })}</strong>
 										<span>
-											{run.status === 'error' ? 'A step needs attention'
-												: run.status === 'cancelled' ? 'Analysis stopped'
-												: run.status === 'completed' ? 'Analysis complete'
-												: 'Analysis in progress'}
+											{run.status === 'error' ? t('styleCal.stepAttention')
+												: run.status === 'cancelled' ? t('styleCal.stopped')
+												: run.status === 'completed' ? t('styleCal.complete')
+												: t('styleCal.inProgress')}
 										</span>
 									</div>
-									<div class="progress-track" aria-label={`Analysis ${Math.round(run.progress)} percent complete`}>
+									<div class="progress-track" aria-label={t('styleCal.progressAria', { pct: Math.round(run.progress) })}>
 										<div class="progress-fill {run.status}" style:width={`${run.progress}%`}></div>
 									</div>
 								</div>
-								<div class="activity-feed" role="list" aria-label="Analysis progress" aria-live="polite">
+								<div class="activity-feed" role="list" aria-label={t('styleCal.progressAriaLabel')} aria-live="polite">
 									{#each analysisActivities as activity (activity.id)}
 										{@const inspectable = activity.icon === 'specialist' || activity.id === 'measurements'}
 										<div
@@ -873,7 +873,7 @@
 												     row itself stays a plain listitem. -->
 												<button
 													class="row-hit"
-													aria-label={`${selectedStep === activity.id ? 'Hide' : 'Show'} details for ${activity.title}`}
+													aria-label={selectedStep === activity.id ? t('styleCal.hideDetailsFor', { title: activity.title }) : t('styleCal.showDetailsFor', { title: activity.title })}
 													aria-pressed={selectedStep === activity.id}
 													onclick={() => selectStep(activity.id)}
 												></button>
@@ -894,7 +894,7 @@
 												<p>{activity.description}</p>
 												{#if inspectable}
 													<span class="inspect-hint">
-														{selectedStep === activity.id ? 'Hide' : activity.id === 'measurements' ? 'See the measurements' : 'See what it thought'}
+														{selectedStep === activity.id ? t('styleCal.hideLabel') : activity.id === 'measurements' ? t('styleCal.seeMeasurements') : t('styleCal.seeThought')}
 													</span>
 												{/if}
 											</div>
@@ -904,8 +904,8 @@
 							{:else}
 								<div class="empty large-empty analysis-empty">
 									<BookOpen size={22} />
-									<strong>No analysis has run yet</strong>
-									<p>Keep at least one source, then run the analysis. Your choices will appear beside the progress list.</p>
+									<strong>{t('styleCal.noRunTitle')}</strong>
+									<p>{t('styleCal.noRunBody')}</p>
 								</div>
 							{/if}
 						</aside>
@@ -915,10 +915,10 @@
 							<section class="trace-column">
 								<div class="column-head">
 									<div class="head-copy">
-										<span class="eyebrow">{selectedStep === 'measurements' ? 'Measurements' : 'Subagent trace'}</span>
-										<h3>{step?.title ?? 'Detail'}</h3>
+										<span class="eyebrow">{selectedStep === 'measurements' ? t('styleCal.measurements') : t('styleCal.subagentTrace')}</span>
+										<h3>{step?.title ?? t('styleCal.detail')}</h3>
 									</div>
-									<button class="icon-btn" onclick={() => (selectedStep = null)} aria-label="Close detail">
+									<button class="icon-btn" onclick={() => (selectedStep = null)} aria-label={t('styleCal.closeDetail')}>
 										<X size={14} />
 									</button>
 								</div>
@@ -926,11 +926,11 @@
 								<div class="trace-scroll">
 									{#if selectedStep === 'measurements'}
 										{#if measurementsLoading}
-											<div class="empty"><LoaderCircle size={14} class="spinner" /> Loading measurements</div>
+											<div class="empty"><LoaderCircle size={14} class="spinner" /> {t('styleCal.loadingMeasurements')}</div>
 										{:else if measurements.length === 0}
-											<div class="empty">No measurements yet.</div>
+											<div class="empty">{t('styleCal.noMeasurements')}</div>
 										{:else}
-											<p class="column-note">{measurements.length} metrics</p>
+											<p class="column-note">{t('styleCal.metricCount', { count: measurements.length })}</p>
 											{#each measurements as measurement (measurement.id)}
 												<div class="measurement-row">
 													<div class="measurement-main">
@@ -948,7 +948,7 @@
 										{@const stepRunning = step?.status === 'running'}
 										{#if trace.length === 0 && !stepRunning}
 											<div class="empty large-empty">
-												<p>Nothing recorded for this step.</p>
+												<p>{t('styleCal.nothingRecorded')}</p>
 											</div>
 										{:else}
 											<div class="agent-log">
@@ -959,11 +959,11 @@
 														<p class="agent-think">{entry.text}</p>
 													{:else if entry.kind === 'prompt'}
 														<details class="trace-block">
-															<summary>What it was asked</summary>
+															<summary>{t('styleCal.whatAsked')}</summary>
 															<pre>{entry.text}</pre>
 														</details>
 													{:else if entry.kind === 'result'}
-														<p class="agent-rejection">Submission rejected: {entry.text}</p>
+														<p class="agent-rejection">{t('styleCal.submissionRejected', { text: entry.text ?? '' })}</p>
 													{:else if entry.text}
 														<details class="trace-block" open>
 															<summary><span class="tool-name">{entry.toolName}</span></summary>
@@ -978,7 +978,7 @@
 												{#if stepRunning}
 													<div class="trace-working">
 														<LoaderCircle size={13} class="spinner" />
-														<span>{trace.length === 0 ? 'Reading your sources' : 'Still working'}</span>
+														<span>{trace.length === 0 ? t('styleCal.readingSources') : t('styleCal.stillWorking')}</span>
 													</div>
 												{/if}
 											</div>
@@ -991,10 +991,10 @@
 						<section class="calibration-column">
 							<div class="column-head">
 								<div class="head-copy">
-									<h3>Which piece of writing sounds more like you?</h3>
+									<h3>{t('styleCal.whichSounds')}</h3>
 								</div>
 								{#if readyTrials.length > 0}
-									<span class="count-chip">{readyTrials.length} left</span>
+									<span class="count-chip">{t('styleCal.left', { count: readyTrials.length })}</span>
 								{/if}
 							</div>
 
@@ -1003,17 +1003,17 @@
 									<div class="empty large-empty">
 										<Check size={22} />
 										<p>
-											{#if !run}Run the analysis to get some choices.
-											{:else if summary?.unresolvedCount}Nothing left for now. Come back later for more.
-											{:else}Nothing left to choose.{/if}
+											{#if !run}{t('styleCal.runToGet')}
+											{:else if summary?.unresolvedCount}{t('styleCal.comeBackLater')}
+											{:else}{t('styleCal.nothingLeft')}{/if}
 										</p>
 										{#if canFinalize}
 											<button class="btn primary" disabled={finalizing} onclick={finalizeStyle}>
 												{#if finalizing}<LoaderCircle size={13} class="spinner" />{/if}
-												{summary?.profile?.publishedAt ? 'Update active skill' : 'Finalize style'}
+												{summary?.profile?.publishedAt ? t('styleCal.updateActive') : t('styleCal.finalize')}
 											</button>
 										{:else if summary?.profile?.publishedAt && !summary?.hasUnpublishedChanges}
-											<span class="hint">The active skill is up to date.</span>
+											<span class="hint">{t('styleCal.upToDate')}</span>
 										{/if}
 									</div>
 								{/if}
@@ -1042,16 +1042,16 @@
 												</button>
 											</div>
 											<div class="choice-row">
-												<button class="btn" onclick={() => answerComparison(trial, 'same')}>Both are the same to me</button>
-												<button class="btn" onclick={() => (neitherEdits[trial.id] = neitherEdits[trial.id] ?? trial.candidateA ?? '')}>Neither is good</button>
-												<button class="btn ghost" onclick={() => answerComparison(trial, 'skip')}>Skip proposition</button>
+												<button class="btn" onclick={() => answerComparison(trial, 'same')}>{t('styleCal.sameToMe')}</button>
+												<button class="btn" onclick={() => (neitherEdits[trial.id] = neitherEdits[trial.id] ?? trial.candidateA ?? '')}>{t('styleCal.neitherGood')}</button>
+												<button class="btn ghost" onclick={() => answerComparison(trial, 'skip')}>{t('styleCal.skipProp')}</button>
 											</div>
 											{#if neitherEdits[trial.id] !== undefined}
 												<div class="edit-answer">
-													<label class="field-label" for={`edit-${trial.id}`}>Edit one passage into an acceptable version</label>
+													<label class="field-label" for={`edit-${trial.id}`}>{t('styleCal.editInto')}</label>
 													<textarea id={`edit-${trial.id}`} bind:value={neitherEdits[trial.id]}></textarea>
 													<button class="btn primary" disabled={!hasMeaningfulNeitherEdit(trial) || busyId === trial.id} onclick={() => answerComparison(trial, 'neither')}>
-														Save edited version
+														{t('styleCal.saveEdited')}
 													</button>
 												</div>
 											{/if}
@@ -1067,8 +1067,8 @@
 										</div>
 										<h4>{proposition?.statement}</h4>
 										<div class="comparison-pending">
-											<span>Could not build a comparison from your sources.</span>
-											<button class="btn" onclick={() => generateComparison(trial)}>Try again</button>
+											<span>{t('styleCal.couldNotCompare')}</span>
+											<button class="btn" onclick={() => generateComparison(trial)}>{t('styleCal.tryAgain')}</button>
 										</div>
 									</div>
 								{/each}
@@ -1078,7 +1078,7 @@
 										<!-- The dock's cat, so the agent looks like the same animal
 									     everywhere it appears. -->
 									<span class="incoming-cat"><Cat size={22} strokeWidth={1.8} /></span>
-										<span class="hint">Reading your writing</span>
+										<span class="hint">{t('styleCal.readingWriting')}</span>
 									</div>
 								{/if}
 							</div>
@@ -1094,7 +1094,7 @@
 							{#if summary?.profile?.skillPath || canFinalize}
 								<div class="skill-actions">
 									{#if summary?.profile?.skillPath}
-										<a class="btn" href="/api/style-profile/bundle"><Download size={13} /> Download skill</a>
+										<a class="btn" href="/api/style-profile/bundle"><Download size={13} /> {t('styleCal.downloadSkill')}</a>
 									{/if}
 									{#if canFinalize}
 										<button class="btn primary" disabled={finalizing} onclick={finalizeStyle}>
@@ -1105,18 +1105,18 @@
 								</div>
 							{/if}
 							{#if summary?.hasUnpublishedChanges && allPropositions.length > 0}
-								<p class="column-note">The writing agent will keep using the current skill until you finalize this draft.</p>
+								<p class="column-note">{t('styleCal.draftNote')}</p>
 							{/if}
 
 							{#if allPropositions.length === 0}
 								<div class="empty large-empty">
 									<Sparkles size={22} />
-									<strong>No guidance yet</strong>
-									<p>Analyze your references to create style guidance.</p>
+									<strong>{t('styleCal.noGuidance')}</strong>
+									<p>{t('styleCal.analyzeToCreate')}</p>
 								</div>
 							{:else}
 								{#if activePropositions.length === 0}
-									<p class="panel-empty">Nothing yet. Answer the picks on the Analyze tab to keep some.</p>
+									<p class="panel-empty">{t('styleCal.nothingYet')}</p>
 								{:else}
 									<div class="proposition-list">
 										{#each activePropositions as proposition (proposition.id)}
@@ -1136,7 +1136,7 @@
 													</ul>
 												{/if}
 												<div class="proposition-actions">
-													<button class="btn" disabled={busyId === proposition.id} onclick={() => updateProposition(proposition, 'disabled')}>Remove</button>
+													<button class="btn" disabled={busyId === proposition.id} onclick={() => updateProposition(proposition, 'disabled')}>{t('styleCal.remove')}</button>
 												</div>
 											</div>
 										{/each}
@@ -1145,7 +1145,7 @@
 
 								{#if inactivePropositions.length > 0}
 									<div class="group-head">
-										<h4>Not in the skill</h4>
+										<h4>{t('styleCal.notInSkill')}</h4>
 										<span class="hint">{inactivePropositions.length}</span>
 									</div>
 									<div class="proposition-list">
@@ -1159,7 +1159,7 @@
 												</div>
 												<h4>{proposition.statement}</h4>
 												<div class="proposition-actions">
-													<button class="btn" disabled={busyId === proposition.id} onclick={() => updateProposition(proposition, 'active')}>Use it</button>
+													<button class="btn" disabled={busyId === proposition.id} onclick={() => updateProposition(proposition, 'active')}>{t('styleCal.useIt')}</button>
 												</div>
 											</div>
 										{/each}

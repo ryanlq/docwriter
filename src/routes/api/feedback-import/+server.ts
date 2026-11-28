@@ -8,6 +8,7 @@ import {
 	updateFeedbackDisposition
 } from '$lib/server/feedback-import';
 import { extractDocxComments } from '$lib/server/docx-comments';
+import { st } from '$lib/server/i18n';
 
 export const GET: RequestHandler = async () => {
 	return json({ import: getFeedbackImport() });
@@ -27,7 +28,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		tabId = formData.get('tabId') as string;
 		const file = formData.get('file') as File | null;
 		if (!file) {
-			return json({ error: 'No file provided' }, { status: 400 });
+			return json({ error: st('server.feedback.noFile') }, { status: 400 });
 		}
 		const buffer = Buffer.from(await file.arrayBuffer());
 		comments = await extractDocxComments(buffer);
@@ -45,7 +46,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	}
 
 	if (!comments.length && source === 'docx') {
-		return json({ error: 'No comments found in the document' }, { status: 400 });
+		return json({ error: st('server.feedback.noComments') }, { status: 400 });
 	}
 
 	const state: FeedbackImportState = {

@@ -9,6 +9,7 @@ import {
 	SUGGEST_ATTR,
 	SUGGEST_THREAD_ATTR
 } from '$lib/shared/proposals';
+import { tn } from '$lib/i18n/locale.svelte';
 
 /**
  * Thread overlay. Proposals and comments are MARKS on the document (see
@@ -191,7 +192,7 @@ export const ThreadOverlay = Extension.create({
 										btn.setAttribute('data-thread-id', threadId);
 										btn.setAttribute('contenteditable', 'false');
 										btn.setAttribute('type', 'button');
-										btn.title = count === 1 ? '1 comment' : `${count} comments`;
+										btn.title = tn('editor.comments', count, { count });
 										btn.innerHTML = `
 											<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 												<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />

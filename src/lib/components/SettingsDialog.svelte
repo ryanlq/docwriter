@@ -13,6 +13,8 @@
 		showSidebar
 	} from '$lib/stores';
 	import type { AgentSettings } from '$lib/types';
+	import { LOCALES, getLocale, setLocale, t } from '$lib/i18n/locale.svelte';
+	import type { MessageKey } from '$lib/i18n/locale.svelte';
 	import ProviderSettingsPanel from './ProviderSettingsPanel.svelte';
 	import AgentSettingsPanel from './AgentSettingsPanel.svelte';
 	import AudiencePanel from './AudiencePanel.svelte';
@@ -52,13 +54,13 @@
 
 	let aiTab = $state<'behavior' | 'audience' | 'skills' | 'hooks'>('behavior');
 
-	const sections: Array<{ id: SettingsSection; label: string }> = [
-		{ id: 'appearance', label: 'Appearance' },
-		{ id: 'layout', label: 'Layout' },
-		{ id: 'ai', label: 'AI providers' },
-		{ id: 'agent', label: 'Agent behavior' },
-		{ id: 'help', label: 'Help & about' }
-	];
+	const sections = $derived<Array<{ id: SettingsSection; label: string }>>([
+		{ id: 'appearance', label: t('settings.nav.appearance') },
+		{ id: 'layout', label: t('settings.nav.layout') },
+		{ id: 'ai', label: t('settings.nav.ai') },
+		{ id: 'agent', label: t('settings.nav.agent') },
+		{ id: 'help', label: t('settings.nav.help') }
+	]);
 
 	function onKeydown(e: KeyboardEvent) {
 		if (!open) return;
@@ -71,6 +73,18 @@
 	function openHelp() {
 		onClose();
 		onOpenHelp();
+	}
+
+	const themeKey: Record<string, MessageKey> = {
+		light: 'settings.theme.light',
+		dark: 'settings.theme.dark',
+		solarized: 'settings.theme.solarizedLight',
+		'solarized-dark': 'settings.theme.solarizedDark',
+		monokai: 'settings.theme.monokai'
+	};
+	function themeLabel(name: string): string {
+		const key = themeKey[name];
+		return key ? t(key) : name;
 	}
 
 	function openExternal(url: string) {
@@ -89,15 +103,15 @@
 			if (e.target === e.currentTarget) onClose();
 		}}
 	>
-		<div class="settings-modal" role="dialog" aria-modal="true" aria-label="Settings">
+		<div class="settings-modal" role="dialog" aria-modal="true" aria-label={t('settings.title')}>
 			<div class="settings-head">
-				<span>Settings</span>
-				<button class="close" aria-label="Close settings" onclick={onClose}>
+				<span>{t('settings.title')}</span>
+				<button class="close" aria-label={t('settings.close')} onclick={onClose}>
 					<X size={15} />
 				</button>
 			</div>
 			<div class="settings-body">
-				<nav class="settings-nav" aria-label="Settings sections">
+				<nav class="settings-nav" aria-label={t('settings.title')}>
 					{#each sections as s (s.id)}
 						<button
 							class:active={section === s.id}
@@ -112,14 +126,31 @@
 				<div class="settings-content">
 					{#if section === 'appearance'}
 						<section aria-labelledby="settings-appearance">
-							<h2 id="settings-appearance">Appearance</h2>
-							<p class="desc">How the editor looks. These moved here from the old View menu.</p>
+							<h2 id="settings-appearance">{t('settings.appearance.title')}</h2>
+							<p class="desc">{t('settings.appearance.description')}</p>
 
 							<div class="group">
 								<div class="set-row">
 									<div class="label">
-										<b>Theme</b>
-										<small>Light, dark, or solarized light.</small>
+										<b>{t('settings.appearance.language')}</b>
+										<small>{t('settings.appearance.languageHint')}</small>
+									</div>
+									<div class="seg">
+										{#each LOCALES as l (l.id)}
+											<button
+												class:on={getLocale() === l.id}
+												aria-pressed={getLocale() === l.id}
+												onclick={() => setLocale(l.id, { persist: true })}
+											>
+												{l.label}
+											</button>
+										{/each}
+									</div>
+								</div>
+								<div class="set-row">
+									<div class="label">
+										<b>{t('settings.appearance.theme')}</b>
+										<small>{t('settings.appearance.themeHint')}</small>
 									</div>
 									<div class="seg">
 										{#each themes as t (t.name)}
@@ -128,15 +159,15 @@
 												aria-pressed={$selectedTheme === t.name}
 												onclick={() => onTheme(t.name)}
 											>
-												{t.label}
+												{themeLabel(t.name)}
 											</button>
 										{/each}
 									</div>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>Font size</b>
-										<small>Also available with Ctrl/Cmd + and −.</small>
+										<b>{t('settings.appearance.fontSize')}</b>
+										<small>{t('settings.appearance.fontSizeHint')}</small>
 									</div>
 									<div class="seg">
 										{#each FONT_PRESETS as p (p.scale)}
@@ -152,61 +183,61 @@
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>Wrap long lines</b>
-										<small>Off means horizontal scrolling.</small>
+										<b>{t('settings.appearance.wrap')}</b>
+										<small>{t('settings.appearance.wrapHint')}</small>
 									</div>
 									<button
 										class="switch"
 										class:on={$editorSoftWrap}
 										role="switch"
 										aria-checked={$editorSoftWrap}
-										aria-label="Wrap long lines"
+										aria-label={t('settings.appearance.wrap')}
 										onclick={() => editorSoftWrap.update((v) => !v)}
 									></button>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>Line numbers</b>
-										<small>Show a gutter with line numbers.</small>
+										<b>{t('settings.appearance.lineNumbers')}</b>
+										<small>{t('settings.appearance.lineNumbersHint')}</small>
 									</div>
 									<button
 										class="switch"
 										class:on={$editorLineNumbers}
 										role="switch"
 										aria-checked={$editorLineNumbers}
-										aria-label="Line numbers"
+										aria-label={t('settings.appearance.lineNumbers')}
 										onclick={() => editorLineNumbers.update((v) => !v)}
 									></button>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>Highlight AI-written text</b>
-										<small>Tint the passages the agent wrote. One switch, one home.</small>
+										<b>{t('settings.appearance.aiHighlight')}</b>
+										<small>{t('settings.appearance.aiHighlightHint')}</small>
 									</div>
 									<button
 										class="switch"
 										class:on={$showAiProvenance}
 										role="switch"
 										aria-checked={$showAiProvenance}
-										aria-label="Highlight AI-written text"
+										aria-label={t('settings.appearance.aiHighlight')}
 										onclick={() => showAiProvenance.update((v) => !v)}
 									></button>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>History detail</b>
-										<small>How much of each agent step to show.</small>
+										<b>{t('settings.appearance.historyDetail')}</b>
+										<small>{t('settings.appearance.historyDetailHint')}</small>
 									</div>
 									<div class="seg">
 										<button
 											class:on={$historyVerbosity === 'verbose'}
 											aria-pressed={$historyVerbosity === 'verbose'}
-											onclick={() => historyVerbosity.set('verbose')}>Verbose</button
+											onclick={() => historyVerbosity.set('verbose')}>{t('settings.appearance.verbose')}</button
 										>
 										<button
 											class:on={$historyVerbosity === 'minimal'}
 											aria-pressed={$historyVerbosity === 'minimal'}
-											onclick={() => historyVerbosity.set('minimal')}>Minimal</button
+											onclick={() => historyVerbosity.set('minimal')}>{t('settings.appearance.minimal')}</button
 										>
 									</div>
 								</div>
@@ -214,44 +245,42 @@
 						</section>
 					{:else if section === 'layout'}
 						<section aria-labelledby="settings-layout">
-							<h2 id="settings-layout">Layout</h2>
-							<p class="desc">Panels around the document. These moved here from the old View menu.</p>
+							<h2 id="settings-layout">{t('settings.layout.title')}</h2>
+							<p class="desc">{t('settings.layout.desc')}</p>
 
 							<div class="group">
 								<div class="set-row">
 									<div class="label">
-										<b>Sidebar</b>
-										<small>Outline and workspace files.</small>
+										<b>{t('settings.layout.sidebar')}</b>
+										<small>{t('settings.layout.sidebarHint')}</small>
 									</div>
 									<button
 										class="switch"
 										class:on={$showSidebar}
 										role="switch"
 										aria-checked={$showSidebar}
-										aria-label="Sidebar"
+										aria-label={t('settings.layout.sidebar')}
 										onclick={() => showSidebar.update((v) => !v)}
 									></button>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>Files pane</b>
-										<small>File list inside the sidebar.</small>
+										<b>{t('settings.layout.filesPane')}</b>
+										<small>{t('settings.layout.filesPaneHint')}</small>
 									</div>
 									<button
 										class="switch"
 										class:on={$showFilesPane}
 										role="switch"
 										aria-checked={$showFilesPane}
-										aria-label="Files pane"
+										aria-label={t('settings.layout.filesPane')}
 										onclick={() => showFilesPane.update((v) => !v)}
 									></button>
 								</div>
 							</div>
 
 							<p class="note">
-								<b>Getting a hidden panel back:</b> when the sidebar is hidden, a 16 px hover
-								rail stays on the left edge — click it to reopen. The Files pane has its own
-								toggle in the sidebar header, so neither panel is ever trapped in Settings.
+								<b>{t('settings.layout.noteTitle')}</b> {t('settings.layout.noteBody')}
 							</p>
 						</section>
 					{:else if section === 'ai'}
@@ -260,16 +289,13 @@
 						</section>
 					{:else if section === 'agent'}
 						<section aria-labelledby="settings-agent">
-							<h2 id="settings-agent">Agent behavior</h2>
-							<p class="desc">
-								How the agent writes and what it is allowed to do. No keys live here — those
-								belong to AI providers.
-							</p>
-							<div class="subtabs" role="tablist" aria-label="Agent behavior">
-								<button class:on={aiTab === 'behavior'} role="tab" aria-selected={aiTab === 'behavior'} onclick={() => (aiTab = 'behavior')}>Behavior</button>
-								<button class:on={aiTab === 'audience'} role="tab" aria-selected={aiTab === 'audience'} onclick={() => (aiTab = 'audience')}>Audience</button>
-								<button class:on={aiTab === 'skills'} role="tab" aria-selected={aiTab === 'skills'} onclick={() => (aiTab = 'skills')}>Skills</button>
-								<button class:on={aiTab === 'hooks'} role="tab" aria-selected={aiTab === 'hooks'} onclick={() => (aiTab = 'hooks')}>Hooks</button>
+							<h2 id="settings-agent">{t('settings.agent.title')}</h2>
+							<p class="desc">{t('settings.agent.desc')}</p>
+							<div class="subtabs" role="tablist" aria-label={t('settings.agent.tabsAria')}>
+								<button class:on={aiTab === 'behavior'} role="tab" aria-selected={aiTab === 'behavior'} onclick={() => (aiTab = 'behavior')}>{t('settings.agent.tabBehavior')}</button>
+								<button class:on={aiTab === 'audience'} role="tab" aria-selected={aiTab === 'audience'} onclick={() => (aiTab = 'audience')}>{t('settings.agent.tabAudience')}</button>
+								<button class:on={aiTab === 'skills'} role="tab" aria-selected={aiTab === 'skills'} onclick={() => (aiTab = 'skills')}>{t('settings.agent.tabSkills')}</button>
+								<button class:on={aiTab === 'hooks'} role="tab" aria-selected={aiTab === 'hooks'} onclick={() => (aiTab = 'hooks')}>{t('settings.agent.tabHooks')}</button>
 							</div>
 							<div class="panel-slot">
 								{#if aiTab === 'behavior'}
@@ -285,47 +311,47 @@
 						</section>
 					{:else}
 						<section aria-labelledby="settings-help">
-							<h2 id="settings-help">Help &amp; about</h2>
-							<p class="desc">The old Help menu, folded into Settings.</p>
+							<h2 id="settings-help">{t('settings.help.title')}</h2>
+							<p class="desc">{t('settings.help.desc')}</p>
 
 							<div class="group">
 								<div class="set-row">
 									<div class="label">
-										<b>Help &amp; shortcuts</b>
-										<small>Keyboard shortcuts and the Markdown syntax table.</small>
+										<b>{t('settings.help.helpShortcuts')}</b>
+										<small>{t('settings.help.helpShortcutsHint')}</small>
 									</div>
 									<button class="link-btn" onclick={openHelp}>
-										<Keyboard size={13} /> Open…
+										<Keyboard size={13} /> {t('settings.help.openEllipsis')}
 									</button>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>Documentation</b>
+										<b>{t('settings.help.documentation')}</b>
 										<small>docs.docwriter.org</small>
 									</div>
 									<button
 										class="link-btn"
 										onclick={() => openExternal('https://docs.docwriter.org/')}
 									>
-										<ExternalLink size={13} /> Open
+										<ExternalLink size={13} /> {t('settings.help.open')}
 									</button>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>Install guide</b>
-										<small>Platform setup and first run.</small>
+										<b>{t('settings.help.installGuide')}</b>
+										<small>{t('settings.help.installHint')}</small>
 									</div>
 									<button
 										class="link-btn"
 										onclick={() => openExternal('https://docs.docwriter.org/install')}
 									>
-										<ExternalLink size={13} /> Open
+										<ExternalLink size={13} /> {t('settings.help.open')}
 									</button>
 								</div>
 								<div class="set-row">
 									<div class="label">
-										<b>About DocWriter</b>
-										<small>Local build · your files stay on this machine.</small>
+										<b>{t('settings.help.about')}</b>
+										<small>{t('settings.help.aboutHint')}</small>
 									</div>
 									<span class="about-tag">v{pkg.version}</span>
 								</div>

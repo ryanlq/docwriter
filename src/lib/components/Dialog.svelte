@@ -4,6 +4,7 @@
 	import { AlertTriangle } from 'lucide-svelte';
 	import { dialogQueue, resolveDialog, type DialogSpec } from '$lib/dialogs';
 	import { isModEnter } from '$lib/keyboard';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	let queue = $state<DialogSpec[]>([]);
 	dialogQueue.subscribe((v) => (queue = v));
@@ -56,7 +57,7 @@
 				{#if active.danger}
 					<AlertTriangle size={14} />
 				{/if}
-				<span id="dialog-title">{active.title ?? (active.danger ? 'Confirm' : 'Notice')}</span>
+				<span id="dialog-title">{active.title ?? (active.danger ? t('dialog.confirm') : t('dialog.notice'))}</span>
 			</div>
 			<div class="dialog-body">
 				{active.message}
@@ -71,7 +72,7 @@
 					class:danger={active.danger}
 					onclick={onConfirm}
 				>
-					{active.confirmLabel ?? 'OK'}
+					{active.confirmLabel ?? t('dialog.ok')}
 				</button>
 			</div>
 		</div>

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { X, ExternalLink } from 'lucide-svelte';
 	import { modEnterLabel } from '$lib/keyboard';
+	import { t } from '$lib/i18n/locale.svelte';
+	import type { MessageKey } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		open: boolean;
@@ -13,25 +15,25 @@
 		/Mac|iP(hone|ad|od)/.test(navigator.platform || navigator.userAgent);
 	const mod = isApple ? '⌘' : 'Ctrl';
 
-	const shortcuts: Array<{ keys: string; action: string }> = [
-		{ keys: modEnterLabel, action: 'Send a message / wake the agent' },
-		{ keys: `${mod}+O`, action: 'Open a file into the workspace' },
-		{ keys: `${mod}+S`, action: 'Download the active file' },
-		{ keys: `${mod}+=`, action: 'Larger editor text' },
-		{ keys: `${mod}+-`, action: 'Smaller editor text' },
-		{ keys: `${mod}+/`, action: 'Toggle a source comment (code / LaTeX tabs)' },
-		{ keys: `${mod}+B`, action: 'Bold — wraps the selection in **' },
-		{ keys: `${mod}+I`, action: 'Italic — wraps the selection in _' },
-		{ keys: `${mod}+Z`, action: 'Undo' },
-		{ keys: `${mod}+Shift+Z`, action: 'Redo' },
-		{ keys: 'Esc', action: 'Close menus, dialogs, and the agent dock' }
+	const shortcuts: Array<{ keys: string; action: MessageKey }> = [
+		{ keys: modEnterLabel, action: 'help.sc.send' },
+		{ keys: `${mod}+O`, action: 'help.sc.open' },
+		{ keys: `${mod}+S`, action: 'help.sc.download' },
+		{ keys: `${mod}+=`, action: 'help.sc.larger' },
+		{ keys: `${mod}+-`, action: 'help.sc.smaller' },
+		{ keys: `${mod}+/`, action: 'help.sc.comment' },
+		{ keys: `${mod}+B`, action: 'help.sc.bold' },
+		{ keys: `${mod}+I`, action: 'help.sc.italic' },
+		{ keys: `${mod}+Z`, action: 'help.sc.undo' },
+		{ keys: `${mod}+Shift+Z`, action: 'help.sc.redo' },
+		{ keys: 'Esc', action: 'help.sc.esc' }
 	];
 
 	const links = [
-		{ label: 'Documentation', href: 'https://docs.docwriter.org/' },
-		{ label: 'Install guide', href: 'https://docs.docwriter.org/install' },
-		{ label: 'Report an issue', href: 'https://github.com/docwriter/docwriter/issues' }
-	];
+		{ label: 'settings.help.documentation', href: 'https://docs.docwriter.org/' },
+		{ label: 'settings.help.installGuide', href: 'https://docs.docwriter.org/install' },
+		{ label: 'help.report', href: 'https://github.com/docwriter/docwriter/issues' }
+	] satisfies Array<{ label: MessageKey; href: string }>;
 
 	function onKeydown(e: KeyboardEvent) {
 		if (!open) return;
@@ -50,33 +52,30 @@
 	<div class="help-backdrop" onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
 		<div class="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
 			<div class="help-header">
-				<span id="help-title">Help &amp; shortcuts</span>
-				<button class="help-close" aria-label="Close help" onclick={onClose}>
+				<span id="help-title">{t('help.title')}</span>
+				<button class="help-close" aria-label={t('help.closeAria')} onclick={onClose}>
 					<X size={14} />
 				</button>
 			</div>
 
 			<div class="help-body">
 				<section>
-					<h3>Getting started</h3>
+					<h3>{t('help.gettingStarted')}</h3>
 					<ol>
-						<li>Create a file in the Files pane, or open one with <b>File → Open file…</b>.</li>
-						<li>Write. Changes save themselves — there is no Save button.</li>
-						<li>
-							Click <b>Agent</b> (bottom right) to have the agent review the open document and
-							propose edits or comments.
-						</li>
+						<li>{t('help.step1')}</li>
+						<li>{t('help.step2')}</li>
+						<li>{t('help.step3')}</li>
 					</ol>
 				</section>
 
 				<section>
-					<h3>Keyboard shortcuts</h3>
+					<h3>{t('help.shortcuts')}</h3>
 					<table>
 						<tbody>
 							{#each shortcuts as s (s.keys)}
 								<tr>
 									<td class="keys"><kbd>{s.keys}</kbd></td>
-									<td>{s.action}</td>
+									<td>{t(s.action)}</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -84,34 +83,32 @@
 				</section>
 
 				<section>
-					<h3>Markdown you can type</h3>
+					<h3>{t('help.markdown')}</h3>
 					<p class="md-intro">
-						DocWriter stores plain text. Select some text and use the format buttons in the
-						feedback card (or the shortcuts below) to insert the Markdown syntax itself, so
-						your file stays portable.
+						{t('help.mdIntro')}
 					</p>
 					<table class="md-table">
 						<tbody>
-							<tr><td class="syntax"><code>**bold**</code></td><td>Bold text</td></tr>
-							<tr><td class="syntax"><code>_italic_</code></td><td>Italic text</td></tr>
-							<tr><td class="syntax"><code>`code`</code></td><td>Inline code</td></tr>
-							<tr><td class="syntax"><code># Heading</code></td><td>Level-1 heading</td></tr>
-							<tr><td class="syntax"><code>## Heading</code></td><td>Level-2 heading</td></tr>
-							<tr><td class="syntax"><code>&gt; quote</code></td><td>Block quote</td></tr>
-							<tr><td class="syntax"><code>- item</code></td><td>Bullet list</td></tr>
-							<tr><td class="syntax"><code>1. item</code></td><td>Numbered list</td></tr>
-							<tr><td class="syntax"><code>[text](url)</code></td><td>Link</td></tr>
+							<tr><td class="syntax"><code>**bold**</code></td><td>{t('help.md.bold')}</td></tr>
+							<tr><td class="syntax"><code>_italic_</code></td><td>{t('help.md.italic')}</td></tr>
+							<tr><td class="syntax"><code>`code`</code></td><td>{t('help.md.code')}</td></tr>
+							<tr><td class="syntax"><code># Heading</code></td><td>{t('help.md.h1')}</td></tr>
+							<tr><td class="syntax"><code>## Heading</code></td><td>{t('help.md.h2')}</td></tr>
+							<tr><td class="syntax"><code>&gt; quote</code></td><td>{t('help.md.quote')}</td></tr>
+							<tr><td class="syntax"><code>- item</code></td><td>{t('help.md.bullet')}</td></tr>
+							<tr><td class="syntax"><code>1. item</code></td><td>{t('help.md.numbered')}</td></tr>
+							<tr><td class="syntax"><code>[text](url)</code></td><td>{t('help.md.link')}</td></tr>
 						</tbody>
 					</table>
 				</section>
 
 				<section>
-					<h3>More</h3>
+					<h3>{t('help.more')}</h3>
 					<ul class="links">
 						{#each links as link (link.href)}
 							<li>
 								<a href={link.href} target="_blank" rel="noreferrer noopener">
-									{link.label}
+									{t(link.label)}
 									<ExternalLink size={11} />
 								</a>
 							</li>

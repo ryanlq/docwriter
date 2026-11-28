@@ -2,6 +2,7 @@
 	import { X, FileCode, Plus } from 'lucide-svelte';
 	import { tabs, activeTab } from '$lib/stores';
 	import { showConfirm } from '$lib/dialogs';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		onSwitch: (id: string) => void | Promise<void>;
@@ -123,8 +124,8 @@
 	async function requestDelete(id: string) {
 		closeMenu();
 		const ok = await showConfirm(
-			`Delete "${id}"?\n\nThis permanently removes the file from disk. You won't be able to recover it.`,
-			{ title: 'Delete', confirmLabel: 'Delete', danger: true }
+			t('tabbar.deleteConfirm', { name: id }),
+			{ title: t('tabbar.deleteTitle'), confirmLabel: t('tabbar.deleteTitle'), danger: true }
 		);
 		if (ok) void onDelete(id);
 	}
@@ -244,8 +245,8 @@
 				{#if missingTabs?.has(id)}
 					<span
 						class="missing-dot"
-						aria-label="File missing on disk"
-						title="The file is currently missing on disk (a git operation or external tool may have removed it). Your content is safe and will be restored from history."
+						aria-label={t('tabbar.missingAria')}
+						title={t('tabbar.missingTitle')}
 					>!</span>
 				{/if}
 				{#if (pendingTabs?.get(id) ?? 0) > 0}
@@ -253,15 +254,15 @@
 					<span
 						class="pending-dot"
 						class:with-count={count > 1}
-						aria-label="{count} pending agent edit{count === 1 ? '' : 's'}"
-						title="Agent edited this tab {count} time{count === 1 ? '' : 's'} — switch to it to review"
+						aria-label={tn('tabbar.pendingAria', count, { count })}
+						title={tn('tabbar.pendingTitle', count, { count })}
 					>{#if count > 1}{count}{/if}</span>
 				{/if}
 			{/if}
 			<button
 				class="tab-close"
-				aria-label="Close tab (file stays on disk)"
-				title="Close tab"
+				aria-label={t('tabbar.closeAria')}
+				title={t('tabbar.closeTitle')}
 				onclick={(e) => requestClose(id, e)}
 			>
 				<X size={11} />
@@ -269,7 +270,7 @@
 		</div>
 	{/each}
 	{#if onNewFile}
-		<button class="tab-add" title="New file" aria-label="New file" onclick={() => onNewFile?.()}>
+		<button class="tab-add" title={t('tabbar.newFile')} aria-label={t('tabbar.newFile')} onclick={() => onNewFile?.()}>
 			<Plus size={14} />
 		</button>
 	{/if}
@@ -284,14 +285,14 @@
 		style:top="{menu.y}px"
 	>
 		<button class="tab-menu-item" onclick={() => doRenameFromMenu(menu!.id)}>
-			Rename…
+			{t('tabbar.rename')}
 		</button>
 		<button class="tab-menu-item" onclick={() => doCopyPath(menu!.id)}>
-			Copy path
+			{t('tabbar.copyPath')}
 		</button>
 		<div class="tab-menu-divider"></div>
 		<button class="tab-menu-item danger" onclick={() => requestDelete(menu!.id)}>
-			Delete file
+			{t('tabbar.delete')}
 		</button>
 	</div>
 {/if}

@@ -4,6 +4,15 @@
 	import { X, Search, ChevronDown, ChevronRight, Activity, Download } from 'lucide-svelte';
 	import { onMount } from 'svelte';
 	import { marked } from 'marked';
+	import { t } from '$lib/i18n/locale.svelte';
+	import type { MessageKey } from '$lib/i18n/locale.svelte';
+
+	const FILTER_LABELS = {
+		all: 'sessionViewer.filterAll',
+		user: 'sessionViewer.filterUser',
+		tools: 'sessionViewer.filterTools',
+		thinking: 'sessionViewer.filterThinking'
+	} as const satisfies Record<string, MessageKey>;
 
 	// Configure marked: GitHub-flavored markdown + line-break support, sync rendering.
 	marked.setOptions({ gfm: true, breaks: true, async: false });
@@ -17,7 +26,7 @@
 		if (!text) return '';
 		return text
 			.replace(/<(workspace_state|session_state|author_style|user_message|user_feedback)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-			.replace(/\bNo response requested\.?/gi, 'Nothing needed changing.')
+			.replace(/\bNo response requested\.?/gi, t('history.nothingChanged'))
 			.replace(/\n{3,}/g, '\n\n')
 			.trim();
 	}
@@ -111,7 +120,7 @@
 		cursor: 'Cursor',
 		pi: 'Pi'
 	};
-	let assistantLabel = $state('Assistant');
+	let assistantLabel = $state(t('sessionViewer.assistant'));
 	let systemPrompt = $state<string | null>(null);
 	let systemPromptOpen = $state(false);
 	let loading = $state(true);
@@ -194,11 +203,11 @@
 	let modelDisplay = $derived(modelId || latestAssistant?.model || '');
 	type ContextBucket = { id: string; label: string; tokens: number; color: string };
 	let contextBuckets = $derived<ContextBucket[]>([
-		{ id: 'system', label: 'System prompt', tokens: systemPromptTokens, color: 'var(--ctx-color-system)' },
-		{ id: 'tools', label: 'Tools', tokens: TOOLS_TOKENS_ESTIMATE, color: 'var(--ctx-color-tools)' },
-		{ id: 'rules', label: 'Rules', tokens: rulesTokens, color: 'var(--ctx-color-rules)' },
+		{ id: 'system', label: t('sessionViewer.bucketSystem'), tokens: systemPromptTokens, color: 'var(--ctx-color-system)' },
+		{ id: 'tools', label: t('sessionViewer.bucketTools'), tokens: TOOLS_TOKENS_ESTIMATE, color: 'var(--ctx-color-tools)' },
+		{ id: 'rules', label: t('sessionViewer.bucketRules'), tokens: rulesTokens, color: 'var(--ctx-color-rules)' },
 		{ id: 'mcp', label: 'MCP', tokens: MCP_TOKENS_ESTIMATE, color: 'var(--ctx-color-mcp)' },
-		{ id: 'conv', label: 'Conversation', tokens: conversationTokens, color: 'var(--ctx-color-conv)' }
+		{ id: 'conv', label: t('sessionViewer.bucketConv'), tokens: conversationTokens, color: 'var(--ctx-color-conv)' }
 	]);
 
 	// Cursor-following tooltip for the context bar. Native `title` is too
@@ -353,7 +362,7 @@
 					suggestedName: filename,
 					types: [
 						{
-							description: 'JSON transcript',
+							description: t('sessionViewer.jsonTranscript'),
 							accept: { 'application/json': ['.json'] }
 						}
 					]
@@ -404,7 +413,7 @@
 			const messages = sdkMessages;
 			const provider = providerId;
 			const rawFormat = data.rawFormat ?? (provider === 'claude' ? 'provider_native' : 'conversation_events');
-			assistantLabel = PROVIDER_LABELS[provider] ?? 'Assistant';
+			assistantLabel = PROVIDER_LABELS[provider] ?? t('sessionViewer.assistant');
 			// DocWriter's own conversation_events payloads use SSE event
 			// shapes. Provider-native Claude transcripts use Claude JSONL.
 			const parsed =
@@ -720,21 +729,21 @@
 		class="panel"
 		role="dialog"
 		aria-modal="true"
-		aria-label="Session transcript"
+		aria-label={t('sessionViewer.title')}
 		transition:fly={{ y: 20, duration: 220, easing: cubicOut }}
 	>
 		<!-- ── Top bar ──────────────────────────────────────────────────── -->
 		<div class="topbar">
 			<div class="topbar-left">
-				<span class="topbar-title">Session transcript</span>
+				<span class="topbar-title">{t('sessionViewer.title')}</span>
 				{#if loadedSessionId}
 					<span class="topbar-sub" title={loadedSessionId}>{loadedSessionId.slice(0,8)}…</span>
 				{/if}
-				<button class="expand-all-btn" onclick={toggleExpandAll} title={allExpanded ? 'Collapse all' : 'Expand all tool calls'}>
-					{allExpanded ? 'Collapse all' : 'Expand all'}
+				<button class="expand-all-btn" onclick={toggleExpandAll} title={allExpanded ? t('sessionViewer.collapseAll') : t('sessionViewer.expandAllTip')}>
+					{allExpanded ? t('sessionViewer.collapseAll') : t('sessionViewer.expandAll')}
 				</button>
-				<button class="nav-btn" onclick={scrollToBottom} title="Jump to latest messages">↓ Latest</button>
-				<button class="nav-btn" onclick={scrollToTop} title="Jump to top">↑ Top</button>
+				<button class="nav-btn" onclick={scrollToBottom} title={t('sessionViewer.latestTip')}>{t('sessionViewer.latest')}</button>
+				<button class="nav-btn" onclick={scrollToTop} title={t('sessionViewer.topTip')}>{t('sessionViewer.top')}</button>
 			</div>
 			<div class="topbar-mid">
 				<div class="search-wrap">
@@ -742,7 +751,7 @@
 					<input
 						class="search-input"
 						type="text"
-						placeholder="Search…"
+						placeholder={t('sessionViewer.search')}
 						bind:value={searchQuery}
 					/>
 				</div>
@@ -753,7 +762,7 @@
 							class:active={filter === f}
 							onclick={() => (filter = f)}
 						>
-							{f === 'assistant' ? assistantLabel : f === 'tools' ? 'Tools' : f.charAt(0).toUpperCase() + f.slice(1)}
+							{f === 'assistant' ? assistantLabel : t(FILTER_LABELS[f])}
 						</button>
 					{/each}
 				</div>
@@ -763,34 +772,34 @@
 					{#if modelDisplay}
 						<span class="stat-pill model-pill" title={modelDisplay}>{modelDisplay}</span>
 					{/if}
-					<span class="stat-pill">{userTurns} turns</span>
-					<span class="stat-pill">{toolCounts.reduce((a,[,v])=>a+v,0)} calls</span>
-					<span class="stat-pill">{fmtTokens(totalInTok)} in</span>
-					<span class="stat-pill">{fmtTokens(totalOutTok)} out</span>
+					<span class="stat-pill">{t('sessionViewer.turns', { count: userTurns })}</span>
+					<span class="stat-pill">{t('sessionViewer.calls', { count: toolCounts.reduce((a,[,v])=>a+v,0) })}</span>
+					<span class="stat-pill">{t('sessionViewer.in', { x: fmtTokens(totalInTok) })}</span>
+					<span class="stat-pill">{t('sessionViewer.out', { x: fmtTokens(totalOutTok) })}</span>
 				</div>
 				<button
 					class="context-toggle"
 					class:active={contextOpen}
 					onclick={() => (contextOpen = !contextOpen)}
-					title="Show how the context window is being used"
+					title={t('sessionViewer.contextTip')}
 				>
 					<Activity size={11} />
-					<span>Context</span>
+					<span>{t('sessionViewer.context')}</span>
 					<span class="context-toggle-pct">{contextPctFull}%</span>
 				</button>
 				{#if exportError}
-					<span class="export-error" title={exportError}>Export failed</span>
+					<span class="export-error" title={exportError}>{t('sessionViewer.exportFailed')}</span>
 				{/if}
 				<button
 					class="export-btn"
 					onclick={exportTranscript}
 					disabled={loading || exporting}
-					aria-label="Export transcript JSON"
-					title="Export transcript as JSON"
+					aria-label={t('sessionViewer.exportAria')}
+					title={t('sessionViewer.exportTip')}
 				>
 					<Download size={14} />
 				</button>
-				<button class="close-btn" onclick={onClose} aria-label="Close">
+				<button class="close-btn" onclick={onClose} aria-label={t('common.close')}>
 					<X size={15} />
 				</button>
 			</div>
@@ -799,23 +808,23 @@
 		{#if contextOpen}
 			<div class="context-card" transition:fly={{ y: -6, duration: 160, easing: cubicOut }}>
 				<div class="context-card-header">
-					<span class="context-card-title">Context</span>
+					<span class="context-card-title">{t('sessionViewer.context')}</span>
 					<button
 						class="context-card-close"
 						onclick={() => (contextOpen = false)}
-						aria-label="Hide context breakdown"
+						aria-label={t('sessionViewer.hideContext')}
 					>
 						<X size={12} />
 					</button>
 				</div>
 				<div class="context-card-meta">
-					<span class="context-pct">{contextPctFull}% Full</span>
+					<span class="context-pct">{t('sessionViewer.pctFull', { pct: contextPctFull })}</span>
 					<span class="context-totals">
-						~{fmtTokens(totalContextTokens)} / {fmtTokens(CONTEXT_BUDGET)} Tokens
+						{t('sessionViewer.tokens', { used: fmtTokens(totalContextTokens), budget: fmtTokens(CONTEXT_BUDGET) })}
 					</span>
 				</div>
 				<div class="context-bar-wrap" bind:this={barWrapEl}>
-					<div class="context-bar" role="img" aria-label="Context bucket breakdown">
+					<div class="context-bar" role="img" aria-label={t('sessionViewer.bucketAria')}>
 						{#each contextBuckets as bucket (bucket.id)}
 							{@const pct = totalContextTokens > 0 ? (bucket.tokens / CONTEXT_BUDGET) * 100 : 0}
 							{#if pct > 0}
@@ -853,7 +862,7 @@
 					{/each}
 				</div>
 				<div class="context-foot">
-					Rough estimates: char-count ÷ 4. Tools / MCP are static-prompt approximations.
+					{t('sessionViewer.contextFoot')}
 				</div>
 			</div>
 		{/if}
@@ -863,7 +872,7 @@
 			<!-- Sidebar: tool breakdown -->
 			{#if toolCounts.length > 0}
 				<aside class="sidebar">
-					<div class="sidebar-heading">Tools used</div>
+					<div class="sidebar-heading">{t('sessionViewer.toolsUsed')}</div>
 					{#each toolCounts as [name, count]}
 						<div
 							class="tool-row"
@@ -883,23 +892,23 @@
 			<!-- Conversation -->
 			<div class="conversation" bind:this={conversationEl}>
 				{#if loading}
-					<div class="empty">Loading transcript…</div>
+					<div class="empty">{t('sessionViewer.loading')}</div>
 				{:else if error}
-					<div class="empty error-text">Failed to load: {error}</div>
+					<div class="empty error-text">{t('sessionViewer.loadFailed', { error })}</div>
 				{:else if events.length === 0 && !systemPrompt}
-					<div class="empty">No session messages yet — run the agent first.</div>
+					<div class="empty">{t('sessionViewer.empty')}</div>
 				{:else}
 					{#if systemPrompt}
 						{@const sysPreview = textPreview(systemPrompt)}
 						<div class="card sys-card">
 							<button class="card-header collapsible" onclick={() => (systemPromptOpen = !systemPromptOpen)}>
-								<span class="role-badge sys-badge">System</span>
+								<span class="role-badge sys-badge">{t('sessionViewer.system')}</span>
 								{#if !systemPromptOpen && sysPreview}
 									<span class="msg-preview">{sysPreview}</span>
 								{:else}
-									<span class="card-ts" title="System prompt — set via the SDK, not stored in the JSONL transcript">live (per render)</span>
+									<span class="card-ts" title={t('sessionViewer.systemTip')}>{t('sessionViewer.systemLive')}</span>
 								{/if}
-								<span class="expand-hint">{systemPromptOpen ? 'collapse' : 'expand'}</span>
+								<span class="expand-hint">{systemPromptOpen ? t('sessionViewer.collapse') : t('sessionViewer.expand')}</span>
 								<span class="chevron">
 									{#if systemPromptOpen}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
 								</span>
@@ -919,13 +928,13 @@
 								{@const preview = textPreview(ev.text)}
 								<div class="card user-card">
 									<button class="card-header collapsible" onclick={() => toggleExpand(i)}>
-										<span class="role-badge user-badge">You</span>
+										<span class="role-badge user-badge">{t('sessionViewer.you')}</span>
 										{#if !isOpen && preview}
 											<span class="msg-preview">{preview}</span>
 										{:else}
 											<span class="card-ts">{fmtTs(ev.ts)}</span>
 										{/if}
-										<span class="expand-hint">{isOpen ? 'collapse' : 'expand'}</span>
+										<span class="expand-hint">{isOpen ? t('sessionViewer.collapse') : t('sessionViewer.expand')}</span>
 										<span class="chevron">
 											{#if isOpen}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
 										</span>
@@ -968,7 +977,7 @@
 							{:else if ev.kind === 'thinking'}
 								<div class="card think-card">
 									<button class="card-header collapsible" onclick={() => toggleExpand(i)}>
-										<span class="role-badge think-badge">Thinking</span>
+										<span class="role-badge think-badge">{t('sessionViewer.thinking')}</span>
 										<span class="card-ts">{fmtTs(ev.ts)}</span>
 										<span class="expand-hint">{isOpen ? 'collapse' : 'expand'}</span>
 										<span class="chevron">
@@ -998,13 +1007,13 @@
 									{#if isOpen}
 										<div class="tool-body">
 											<div class="tool-section">
-												<div class="section-label">Input</div>
+												<div class="section-label">{t('sessionViewer.input')}</div>
 												<pre class="code-block">{truncate(ev.inputJson ?? '{}', 2000)}</pre>
 											</div>
 											{#if result !== undefined}
 												<div class="tool-section">
 													<div class="section-label" class:err-label={resultError}>
-														{resultError ? '⚠ Error' : 'Output'}
+														{resultError ? t('sessionViewer.errorWarn') : t('sessionViewer.output')}
 													</div>
 													<pre class="code-block result-block" class:err-block={resultError}>{truncate(result, 3000)}</pre>
 												</div>

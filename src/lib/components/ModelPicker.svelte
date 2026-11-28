@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, ChevronDown } from 'lucide-svelte';
 	import type { ModelOption, ProviderOption } from '$lib/stores';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		providers: ProviderOption[];
@@ -133,7 +134,7 @@
 			onclick={() => toggle('model')}
 			aria-haspopup="menu"
 			aria-expanded={open === 'model'}
-			title="Model"
+			title={t('picker.modelTitle')}
 		>
 			<span class="pill-label">{modelLabel}</span>
 			<ChevronDown size={13} class="pill-caret" />
@@ -147,7 +148,7 @@
 						bind:value={filter}
 						class="filter"
 						type="text"
-						placeholder="Search models…"
+						placeholder={t('picker.search')}
 						spellcheck="false"
 						autocomplete="off"
 					/>
@@ -162,7 +163,7 @@
 						</button>
 					{/each}
 					{#if filteredModels.length === 0}
-						<div class="empty">No models match “{filter.trim()}”</div>
+						<div class="empty">{t('picker.noMatch', { query: filter.trim() })}</div>
 					{/if}
 				</div>
 				<div class="divider" role="separator"></div>
@@ -175,7 +176,7 @@
 					}}
 				>
 					<span class="row-check"></span>
-					<span class="row-label">Custom model…</span>
+					<span class="row-label">{t('picker.custom')}</span>
 				</button>
 			</div>
 		{/if}

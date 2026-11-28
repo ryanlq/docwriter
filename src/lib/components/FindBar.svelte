@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Search, ChevronUp, ChevronDown, X, CaseSensitive } from 'lucide-svelte';
 	import type { FindState } from '$lib/editor/find-overlay';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		findState: FindState;
@@ -56,9 +57,9 @@
 
 	let counter = $derived.by(() => {
 		if (!findState.query) return '';
-		if (findState.matches.length === 0) return 'no matches';
+		if (findState.matches.length === 0) return t('find.noMatches');
 		const cur = findState.currentIdx >= 0 ? findState.currentIdx + 1 : 0;
-		return `${cur} of ${findState.matches.length}`;
+		return t('find.counter', { current: cur, total: findState.matches.length });
 	});
 </script>
 
@@ -67,7 +68,7 @@
 	<input
 		bind:this={inputEl}
 		type="text"
-		placeholder="Find in document"
+		placeholder={t('find.placeholder')}
 		bind:value={query}
 		oninput={commit}
 		onkeydown={onKey}
@@ -80,7 +81,7 @@
 		class="case-btn"
 		class:active={caseSensitive}
 		onclick={toggleCase}
-		title="Match case"
+		title={t('find.matchCase')}
 		aria-pressed={caseSensitive}
 	>
 		<CaseSensitive size={12} />
@@ -91,8 +92,8 @@
 			class="step-btn"
 			onclick={() => onStep(-1)}
 			disabled={findState.matches.length === 0}
-			title="Previous match (Shift+Enter)"
-			aria-label="Previous match"
+			title={t('find.prevTitle')}
+			aria-label={t('find.prevAria')}
 		>
 			<ChevronUp size={12} />
 		</button>
@@ -101,13 +102,13 @@
 			class="step-btn"
 			onclick={() => onStep(1)}
 			disabled={findState.matches.length === 0}
-			title="Next match (Enter)"
-			aria-label="Next match"
+			title={t('find.nextTitle')}
+			aria-label={t('find.nextAria')}
 		>
 			<ChevronDown size={12} />
 		</button>
 	</div>
-	<button type="button" class="close-btn" onclick={onClose} title="Close (Esc)" aria-label="Close find">
+	<button type="button" class="close-btn" onclick={onClose} title={t('find.closeTitle')} aria-label={t('find.closeAria')}>
 		<X size={12} />
 	</button>
 </div>

@@ -27,6 +27,7 @@
 	import type { ThreadMarkSummary } from '$lib/shared/proposals';
 	import { firstThreadPos } from '$lib/editor/thread-overlay';
 	import { tooltip } from '$lib/actions/tooltip';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 	import { commentReplyDrafts, isRendering, customReviewers } from '$lib/stores';
 	import { BUILTIN_REVIEWERS, type Reviewer } from '$lib/shared/reviewers';
 	import ReviewerMascot from '$lib/components/ReviewerMascot.svelte';
@@ -582,18 +583,18 @@
 				type="button"
 				onclick={() => onRejectAll?.()}
 				disabled={!onRejectAll}
-				use:tooltip={`Reject all ${proposalCount} pending proposals`}
+				use:tooltip={t('gutter.rejectAllTip', { count: proposalCount })}
 			>
-				<X size={11} /> Reject all ({proposalCount})
+				<X size={11} /> {t('gutter.rejectAll', { count: proposalCount })}
 			</button>
 			<button
 				class="batch-btn accept"
 				type="button"
 				onclick={() => onAcceptAll?.()}
 				disabled={!onAcceptAll}
-				use:tooltip={`Accept all ${proposalCount} pending proposals`}
+				use:tooltip={t('gutter.acceptAllTip', { count: proposalCount })}
 			>
-				<Check size={11} /> Accept all ({proposalCount})
+				<Check size={11} /> {t('gutter.acceptAll', { count: proposalCount })}
 			</button>
 		</div>
 	{/if}
@@ -615,7 +616,7 @@
 			}}
 		>
 			{#if parkedIds.has(thread.id)}
-				<div class="parked-note">This passage is no longer in the document.</div>
+				<div class="parked-note">{t('gutter.parked')}</div>
 			{/if}
 			<div
 				class="card-messages"
@@ -645,7 +646,7 @@
 						</span>
 						<span class="author-block">
 							<span class="author-name" style:color={rv?.color}
-								>{message.author === 'agent' ? (rv?.name ?? 'Agent') : message.author === 'external' ? (message.externalAuthor ?? 'Reviewer') : 'You'}</span
+								>{message.author === 'agent' ? (rv?.name ?? t('gutter.agent')) : message.author === 'external' ? (message.externalAuthor ?? t('gutter.reviewer')) : t('gutter.you')}</span
 							>
 							<span class="timestamp">{formatTimestamp(message.timestamp)}</span>
 						</span>
@@ -656,23 +657,23 @@
 			{#if awaitingAgent[thread.id]}
 				<div class="awaiting-agent">
 					<span class="awaiting-dots"><span></span><span></span><span></span></span>
-					<span>Thinking…</span>
+					<span>{t('gutter.thinking')}</span>
 				</div>
 			{/if}
 			{#if proposal && thread.id !== openThreadId}
 				<button type="button" class="pending-proposal" onclick={() => onOpen(thread.id)}>
-					Click to review proposed changes.
+					{t('gutter.reviewProposal')}
 				</button>
 			{/if}
 			{#if proposal && thread.id === openThreadId}
 				<div class="thread-proposal">
 					<div class="thread-proposal-head">
 						<span class="edit-kicker">
-							Proposed change{proposal.changes.length === 1 ? '' : 's'}
+							{tn('gutter.proposedChange', proposal.changes.length, { count: proposal.changes.length })}
 						</span>
 						<button
 							class="mini-btn copy"
-							title="Copy proposed text"
+							title={t('gutter.copyProposal')}
 							onclick={(e) => {
 								e.stopPropagation();
 								void copyProposedText(proposal);
@@ -682,7 +683,7 @@
 						</button>
 					</div>
 					{#each proposal.changes as change (change.para)}
-						<div class="proposal-row" title={`${change.before || '(new line)'} → ${change.after || '(removed)'}`}>
+						<div class="proposal-row" title={`${change.before || t('gutter.newLine')} → ${change.after || t('gutter.removed')}`}>
 							{#if change.before}
 								<span class="er-old">{snippet(change.before)}</span>
 							{/if}
@@ -692,7 +693,7 @@
 							{#if change.after}
 								<span class="er-new">{snippet(change.after)}</span>
 							{:else}
-								<span class="er-removed">removed</span>
+								<span class="er-removed">{t('gutter.removed')}</span>
 							{/if}
 						</div>
 					{/each}
@@ -700,24 +701,24 @@
 						<button
 							class="proposal-btn reject"
 							type="button"
-							title="Reject this proposal. The thread closes; reply instead to ask for a revision."
+							title={t('gutter.rejectTip')}
 							onclick={(e) => {
 								e.stopPropagation();
 								onReject(thread.id);
 							}}
 						>
-							<X size={11} /> Reject
+							<X size={11} /> {t('gutter.reject')}
 						</button>
 						<button
 							class="proposal-btn accept"
 							type="button"
-							title="Accept this proposal"
+							title={t('gutter.acceptTip')}
 							onclick={(e) => {
 								e.stopPropagation();
 								onAccept(thread.id);
 							}}
 						>
-							<Check size={11} /> Accept
+							<Check size={11} /> {t('gutter.accept')}
 						</button>
 					</div>
 				</div>
@@ -725,7 +726,7 @@
 			<textarea
 				class="reply-input"
 				data-thread-id={thread.id}
-				placeholder="Reply…"
+				placeholder={t('gutter.replyPlaceholder')}
 				rows="2"
 				value={replyDrafts[thread.id] ?? ''}
 				oninput={(e) => {
@@ -746,21 +747,19 @@
 				<button
 					class="resolve-link"
 					onclick={() => toggleResolved(thread)}
-					title={thread.resolved
-						? 'Re-open this thread (it will appear in the agent prompt again)'
-						: 'Dismiss this thread. It hides from the gutter and the agent prompt. An unaccepted proposal on this thread is discarded.'}
+					title={thread.resolved ? t('gutter.reopenTip') : t('gutter.dismissTip')}
 				>
-					{thread.resolved ? 'Reopen' : 'Dismiss'}
+					{thread.resolved ? t('gutter.reopen') : t('gutter.dismiss')}
 				</button>
 				<div class="card-actions-right">
-					<span class="kbd-hint">{modEnterToSend}</span>
+					<span class="kbd-hint">{modEnterToSend()}</span>
 					<button
 						class="send-btn"
 						onclick={() => sendReply(thread)}
 						disabled={replying[thread.id] || !(replyDrafts[thread.id] ?? '').trim()}
 					>
 						<Send size={11} />
-						Send
+						{t('gutter.send')}
 					</button>
 				</div>
 			</div>

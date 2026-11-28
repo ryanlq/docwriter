@@ -3,6 +3,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { Check, X, Sparkles, Terminal, AlertTriangle } from 'lucide-svelte';
 	import { toastQueue, type ToastSpec } from '$lib/toasts';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	interface Props {
 		/** Accept the proposal this toast represents. */
@@ -17,7 +18,7 @@
 </script>
 
 {#if toasts.length > 0}
-	<div class="toast-stack" role="region" aria-label="Agent proposals">
+	<div class="toast-stack" role="region" aria-label={t('toast.region')}>
 		{#each toasts as toast (toast.id)}
 			<div
 				class="toast"
@@ -34,16 +35,18 @@
 							<Terminal size={12} strokeWidth={1.9} />
 						{/if}
 					</span>
-					<span class="toast-kicker">{toast.kind === 'error' ? toast.title : `Proposed ${toast.kind}`}</span>
+					<span class="toast-kicker">{toast.kind === 'error'
+							? toast.title
+							: t('toast.proposed', { kind: t(toast.kind === 'rule' ? 'toast.kindRule' : 'toast.kindHook') })}</span>
 				</div>
 				<div class="toast-body">{toast.body}</div>
 				<div class="toast-footer">
 					<button class="toast-btn dismiss" onclick={() => onDismiss(toast)}>
-						<X size={12} /> Dismiss
+						<X size={12} /> {t('toast.dismiss')}
 					</button>
 					{#if toast.kind !== 'error'}
 						<button class="toast-btn accept" onclick={() => onAccept(toast)}>
-							<Check size={12} /> Accept
+							<Check size={12} /> {t('app.failed.accept')}
 						</button>
 					{/if}
 				</div>

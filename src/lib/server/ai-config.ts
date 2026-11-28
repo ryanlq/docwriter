@@ -25,6 +25,7 @@ import {
 	type Connection,
 	type RouteConfig
 } from '$lib/shared/ai-config';
+import { st } from './i18n';
 
 export const AI_CONFIG_PATH = join(homedir(), '.docwriter', 'ai-config.json');
 
@@ -205,19 +206,19 @@ function normalizeConnection(raw: unknown, seen: Set<string>): Connection | null
 /** Validate a full config coming from the client. Throws with a user-facing
  * message instead of silently dropping a route. */
 export function normalizeAiConfig(raw: unknown): AiConfig {
-	if (!raw || typeof raw !== 'object') throw new Error('Invalid AI configuration');
+	if (!raw || typeof raw !== 'object') throw new Error(st('server.ai.invalid'));
 	const source = raw as Record<string, unknown>;
 	const rawConnections = Array.isArray(source.connections) ? source.connections : [];
-	if (rawConnections.length > 24) throw new Error('Too many provider connections (max 24).');
+	if (rawConnections.length > 24) throw new Error(st('server.ai.tooManyConnections', { max: 24 }));
 
 	const seen = new Set<string>();
 	const seenTypes = new Set<string>();
 	const connections: Connection[] = [];
 	for (const item of rawConnections) {
 		const connection = normalizeConnection(item, seen);
-		if (!connection) throw new Error('A provider connection is incomplete or has an unsupported route.');
+		if (!connection) throw new Error(st('server.ai.incompleteConnection'));
 		if (connection.type !== 'compatible' && seenTypes.has(connection.type)) {
-			throw new Error(`Only one ${PROVIDER_TYPE_META[connection.type].label} connection is allowed.`);
+			throw new Error(st('server.ai.duplicateType', { type: PROVIDER_TYPE_META[connection.type].label }));
 		}
 		seenTypes.add(connection.type);
 		connections.push(connection);
@@ -241,7 +242,7 @@ export function normalizeAiConfig(raw: unknown): AiConfig {
 		}
 	}
 	if (!active && connections.length > 0) {
-		throw new Error('An AI configuration with connections needs at least one usable route.');
+		throw new Error(st('server.ai.noUsableRoute'));
 	}
 
 	return { version: 1, connections, active };

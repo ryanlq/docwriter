@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { agentSettings } from '$lib/stores';
 	import type { AgentSettings } from '$lib/types';
+	import { t } from '$lib/i18n/locale.svelte';
 
 	type Agency = AgentSettings['agency'];
 	type SettingsChange = { type: 'agency'; from: Agency; to: Agency };
@@ -30,23 +31,12 @@
 	// literature) but surface "autonomy" in the UI — reads more naturally
 	// for writers.
 	const autonomyLevels: Agency[] = ['conservative', 'balanced', 'aggressive'];
-	const autonomyCopy: Record<Agency, { label: string; description: string }> = {
-		conservative: {
-			label: 'Low',
-			description:
-				'The agent acts only when you ask it to, or when something is clearly broken.'
-		},
-		balanced: {
-			label: 'Medium',
-			description:
-				'The agent can proactively create new comment threads. It does not make edits unless you ask.'
-		},
-		aggressive: {
-			label: 'High',
-			description:
-				'The agent can proactively create new comment threads and propose edits when it sees a useful improvement.'
-		}
-	};
+	function autonomyLabel(level: Agency): string {
+		return t(`agentBehavior.${level === 'conservative' ? 'low' : level === 'balanced' ? 'medium' : 'high'}`);
+	}
+	function autonomyDesc(level: Agency): string {
+		return t(`agentBehavior.${level}Desc`);
+	}
 	const visibleAgency = $derived(previewAgency ?? settings.agency);
 
 	const autoReviewOptions: Array<{ ms: number; label: string }> = [
@@ -73,13 +63,13 @@
 
 <div class="settings-panel" role="dialog">
 	<div class="settings-header">
-		<span class="settings-title">Agent behavior</span>
+		<span class="settings-title">{t('agentBehavior.title')}</span>
 	</div>
 
 	<div class="settings-section">
-		<div class="setting-label">Autonomy</div>
+		<div class="setting-label">{t('agentBehavior.autonomy')}</div>
 		<div class="setting-hint">
-			How willing the agent is to edit on its own initiative. Hover an option to preview it. Click to change it.
+			{t('agentBehavior.autonomyHint')}
 		</div>
 		<div class="agency-slider">
 			{#each autonomyLevels as level}
@@ -94,18 +84,17 @@
 					onblur={() => (previewAgency = null)}
 					onclick={() => selectAgency(level)}
 				>
-					{autonomyCopy[level].label}
+					{autonomyLabel(level)}
 				</button>
 			{/each}
 		</div>
-		<div class="setting-detail">{autonomyCopy[visibleAgency].description}</div>
+		<div class="setting-detail">{autonomyDesc(visibleAgency)}</div>
 	</div>
 
 	<div class="settings-section">
-		<div class="setting-label">Auto-review</div>
+		<div class="setting-label">{t('agentBehavior.autoReview')}</div>
 		<div class="setting-hint">
-			How long to wait after you stop typing before the agent reviews on its own. Off means it
-			only runs when you ask. Longer waits send fewer requests and cost less.
+			{t('agentBehavior.autoReviewHint')}
 		</div>
 		<div class="agency-slider">
 			{#each autoReviewOptions as option}
@@ -116,16 +105,15 @@
 					aria-pressed={autoReviewMs === option.ms}
 					onclick={() => selectAutoReview(option.ms)}
 				>
-					{option.label}
+					{option.ms === 0 ? t('agentBehavior.off') : option.label}
 				</button>
 			{/each}
 		</div>
 		<div class="setting-detail">
 			{#if autoReviewMs === 0}
-				The agent stays quiet until you press Wake up or send a message.
+				{t('agentBehavior.quiet')}
 			{:else}
-				The agent reviews after {Math.round(autoReviewMs / 1000)} seconds of no typing. It skips
-				wakes while the window is hidden.
+				{t('agentBehavior.reviewAfter', { seconds: Math.round(autoReviewMs / 1000) })}
 			{/if}
 		</div>
 	</div>

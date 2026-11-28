@@ -3,6 +3,7 @@
 	import { Info, Send, X, Image } from 'lucide-svelte';
 	import { isModEnter, modEnterToSend } from '$lib/keyboard';
 	import { sessionCost, type SessionCost } from '$lib/stores';
+	import { t, tn } from '$lib/i18n/locale.svelte';
 	import {
 		ALLOWED_IMAGE_TYPES,
 		type AllowedImageMediaType,
@@ -128,16 +129,16 @@
 	ondrop={handleDrop}
 >
 	<div class="panel-header">
-		<span class="panel-title">{rendering ? 'Queue message' : 'Send message'}</span>
+		<span class="panel-title">{rendering ? t('chat.titleQueue') : t('chat.titleSend')}</span>
 		<span class="panel-subtitle">
 			{#if rendering}
-				will run after the current render finishes
+				{t('chat.subtitleQueued')}
 			{:else}
-				free-form request to the agent
+				{t('chat.subtitleIdle')}
 			{/if}
 		</span>
 		{#if onClose}
-			<button class="panel-close" aria-label="Close" title="Close" onclick={onClose}>
+			<button class="panel-close" aria-label={t('common.close')} title={t('common.close')} onclick={onClose}>
 				<X size={12} />
 			</button>
 		{/if}
@@ -147,7 +148,7 @@
 		bind:this={textareaEl}
 		bind:value={message}
 		onkeydown={onKeyDown}
-		placeholder="Message the agent…"
+		placeholder={t('chat.placeholder')}
 		rows="5"
 	></textarea>
 
@@ -164,7 +165,7 @@
 					<span class="chip-name">{img.name}</span>
 					<button
 						class="chip-remove"
-						aria-label="Remove {img.name}"
+						aria-label={t('chat.removeImage', { name: img.name })}
 						onclick={() => removeImage(i)}
 					>
 						<X size={10} />
@@ -175,7 +176,7 @@
 	{:else if isDragOver}
 		<div class="drop-hint">
 			<Image size={16} />
-			<span>Drop images here</span>
+			<span>{t('chat.dropHint')}</span>
 		</div>
 	{/if}
 
@@ -184,27 +185,27 @@
 			<Info size={11} />
 			<span>
 				{#if cost.rounds > 0}
-					Sending runs a model turn billed to your provider. Session so far: ${cost.totalCostUsd.toFixed(3)} · {cost.rounds} round{cost.rounds === 1 ? '' : 's'}.
+					{tn('chat.costSpent', cost.rounds, { amount: cost.totalCostUsd.toFixed(3), count: cost.rounds })}
 				{:else}
-					Sending runs a model turn billed to your provider — usually a few cents.
+					{t('chat.costNone')}
 				{/if}
 			</span>
 		</div>
 	{/if}
 
 	<div class="panel-footer">
-		<label class="plan-toggle" title="Ask the agent to produce a plan first. Nothing gets edited until you approve the plan.">
+		<label class="plan-toggle" title={t('chat.planTitle')}>
 			<input type="checkbox" bind:checked={planMode} />
-			<span>Plan first</span>
+			<span>{t('chat.planFirst')}</span>
 		</label>
 		<div class="footer-right">
-			<span class="kbd-hint">{modEnterToSend}</span>
+			<span class="kbd-hint">{modEnterToSend()}</span>
 			<button class="send-btn" onclick={send} disabled={!message.trim() && images.length === 0}>
 				<Send size={12} />
 				{#if rendering}
-					Queue{queuedCount > 0 ? ` (${queuedCount})` : ''}
+					{t('chat.queue')}{queuedCount > 0 ? ` (${queuedCount})` : ''}
 				{:else}
-					{planMode ? 'Plan' : 'Send'}
+					{planMode ? t('chat.plan') : t('chat.send')}
 				{/if}
 			</button>
 		</div>
