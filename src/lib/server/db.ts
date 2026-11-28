@@ -35,22 +35,12 @@ export function closeDb() {
 	cachedDb = null;
 }
 
-// Best-effort graceful shutdown. SvelteKit's Node adapter doesn't guarantee
-// these fire in every environment, but closing WAL cleanly when possible
-// avoids leaving `-wal`/`-shm` files behind.
+// Best-effort final close. The shared shutdown coordinator closes SQLite
+// during graceful restarts; this exit hook also covers unexpected exits.
 let shutdownHooksInstalled = false;
 function installShutdownHooks() {
 	if (shutdownHooksInstalled) return;
 	shutdownHooksInstalled = true;
-	const close = () => closeDb();
-	process.once('exit', close);
-	process.once('SIGINT', () => {
-		close();
-		process.exit(130);
-	});
-	process.once('SIGTERM', () => {
-		close();
-		process.exit(143);
-	});
+	process.once('exit', closeDb);
 }
 installShutdownHooks();

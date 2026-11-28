@@ -14,6 +14,7 @@ import { installBundledSkills } from '$lib/server/skills-install';
 import { createWsServer } from '$lib/server/ws-server';
 import { loadGlobalKeys, loadRepoEnv } from '$lib/server/api-keys';
 import { failInterruptedStyleRun } from '$lib/server/style-analysis/interrupted-run';
+import { installShutdownHandlers } from '$lib/server/shutdown';
 
 // Load repo .env, then ~/.docwriter/keys.env into process.env so provider API
 // keys are available before any render path reads process.env.<KEY>. The
@@ -87,6 +88,8 @@ if (!wsServer) {
 		console.error('[docwriter] failed to start Y.Doc WebSocket server:', err);
 	}
 }
+
+installShutdownHandlers();
 
 // Safety-net re-sync of rules → .claude/CLAUDE.md on every server boot.
 // Catches the rare case where a previous mutation landed the DB write

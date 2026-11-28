@@ -24,7 +24,7 @@
 		"build": "vite build",
 		"start": "node bin/docwriter.js",
 		"doctor": "node bin/docwriter-doctor.js",
-		"preview": "vite preview",
+		"preview": "node bin/docwriter-preview.mjs",
 		"prepare": "node scripts/setup-pdfjs.mjs && svelte-kit sync",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && node scripts/i18n-check.mjs",
 		"i18n:check": "node scripts/i18n-check.mjs",
@@ -44,7 +44,8 @@
 		"docs:assets:verify": "node docs/verify-assets.mjs",
 		"docs:screenshots": "npm run docs:assets",
 		"test:e2e": "node e2e/provider-smoke.mjs",
-		"test:e2e:provider": "node e2e/run-provider.mjs"
+		"test:e2e:provider": "node e2e/run-provider.mjs",
+		"test:e2e:workspace-restart": "node e2e/workspace-restart.mjs"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.62.1",

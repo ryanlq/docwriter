@@ -2,8 +2,10 @@
 
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mkdirSync } from 'node:fs';
+import { resolveWorkspaceRoot } from './workspace-config.mjs';
+import { stopChild, watchForRestart } from './supervised-process.mjs';
 
 const argv = process.argv.slice(2);
 let portArg = null;
@@ -65,6 +67,10 @@ Options:
       --new-session     Start with a fresh AI conversation
   -h, --help            Show this help
 
+Launch order:
+  A directory argument wins, then DOCWRITER_ROOT, then the folder saved in
+  Settings, then the current directory.
+
 Example:
   npm run dev:workspace -- --new-session /Users/shreyashankar/Documents/projects/ai-evals-for-engineers
 `.trim());
@@ -74,31 +80,67 @@ Example:
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = join(__dirname, '..');
 const viteBin = join(pkgRoot, 'node_modules', 'vite', 'bin', 'vite.js');
-const docwriterRoot = resolve(rootArg ?? process.env.DOCWRITER_ROOT ?? process.cwd());
-mkdirSync(docwriterRoot, { recursive: true });
+/** @type {import('node:child_process').ChildProcess | null} */
+let child = null;
+let firstSpawn = true;
+let restarting = false;
+let stopping = false;
 
-const viteArgs = ['dev', '--host', hostArg, '--port', portArg || '5173'];
-if (openBrowser) viteArgs.push('--open');
+function spawnDevServer() {
+	const docwriterRoot = resolveWorkspaceRoot(rootArg, process.env.DOCWRITER_ROOT);
+	mkdirSync(docwriterRoot, { recursive: true });
+	const viteArgs = ['dev', '--host', hostArg, '--port', portArg || '5173'];
+	if (openBrowser && firstSpawn) viteArgs.push('--open');
+	firstSpawn = false;
 
-console.log(`\n  docwriter dev  http://${hostArg === '0.0.0.0' ? 'localhost' : hostArg}:${portArg || '5173'}`);
-console.log(`  workspace      ${docwriterRoot}`);
-if (modelArg) console.log(`  model          ${modelArg}`);
-if (newSession) console.log('  session        new (cleared persisted context)');
-console.log('');
+	console.log(`\n  docwriter dev  http://${hostArg === '0.0.0.0' ? 'localhost' : hostArg}:${portArg || '5173'}`);
+	console.log(`  workspace      ${docwriterRoot}`);
+	if (modelArg) console.log(`  model          ${modelArg}`);
+	if (newSession) console.log('  session        new (cleared persisted context)');
+	console.log('');
 
-const child = spawn(process.execPath, [viteBin, ...viteArgs], {
-	cwd: pkgRoot,
-	env: {
-		...process.env,
-		DOCWRITER_ROOT: docwriterRoot,
-		...(apiKey ? { ANTHROPIC_API_KEY: apiKey } : {}),
-		...(modelArg ? { DOCWRITER_DEFAULT_MODEL: modelArg } : {}),
-		...(newSession ? { DOCWRITER_NEW_SESSION: '1' } : {})
-	},
-	stdio: 'inherit'
-});
+	const next = spawn(process.execPath, [viteBin, ...viteArgs], {
+		cwd: pkgRoot,
+		env: {
+			...process.env,
+			DOCWRITER_ROOT: docwriterRoot,
+			...(apiKey ? { ANTHROPIC_API_KEY: apiKey } : {}),
+			...(modelArg ? { DOCWRITER_DEFAULT_MODEL: modelArg } : {}),
+			...(newSession ? { DOCWRITER_NEW_SESSION: '1' } : {})
+		},
+		stdio: ['inherit', 'inherit', 'inherit', 'ipc']
+	});
+	child = next;
+	next.on('error', (error) => {
+		console.error('[docwriter] Development server failed to start:', error.message);
+		process.exit(1);
+	});
+	next.on('exit', (code, signal) => {
+		if (restarting) return;
+		if (stopping || signal === 'SIGINT' || signal === 'SIGTERM') process.exit(0);
+		process.exit(code ?? 1);
+	});
+	watchForRestart(next, () => void restartDevServer());
+}
 
-child.on('exit', (code, signal) => {
-	if (signal === 'SIGINT' || signal === 'SIGTERM') process.exit(0);
-	process.exit(code ?? 1);
-});
+async function restartDevServer() {
+	if (restarting || stopping || !child) return;
+	restarting = true;
+	console.log('[docwriter] Restart requested; flushing the current workspace...');
+	await new Promise((resolveDelay) => setTimeout(resolveDelay, 300));
+	const previous = child;
+	child = null;
+	await stopChild(previous);
+	if (stopping) return;
+	spawnDevServer();
+	restarting = false;
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+	process.on(signal, () => {
+		stopping = true;
+		if (child && !child.killed) child.kill(signal);
+	});
+}
+
+spawnDevServer();

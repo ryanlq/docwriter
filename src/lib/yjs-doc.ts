@@ -111,6 +111,39 @@ function currentInstanceToken(): string {
 }
 
 let instanceMismatchHandled = false;
+let instanceReloadRequested = false;
+let instanceReloadTimer: ReturnType<typeof setTimeout> | null = null;
+let viteReloadPending = false;
+
+// Vite reloads the page itself after its HMR socket reconnects. During a
+// supervised dev restart, let that single navigation win. Starting another
+// reload from beforeunload is unsafe: that event fires when a navigation
+// starts, not only when it is canceled, so a retry can cancel a slow cold
+// compile before the replacement document commits.
+import.meta.hot?.on('vite:ws:disconnect', () => {
+	viteReloadPending = true;
+});
+import.meta.hot?.on('vite:beforeFullReload', () => {
+	viteReloadPending = true;
+});
+
+/** Reload once when a supervised restart changes the server instance. Both
+ * the WebSocket mismatch guard and the settings panel's recovery poll use this
+ * entry point; firing two reloads at once can make the browser cancel both. */
+export function reloadForServerInstanceChange(): void {
+	if (typeof window === 'undefined' || instanceReloadRequested || instanceReloadTimer) return;
+	// Vite's reconnect path already owns the navigation in dev mode. Its root
+	// request can remain pending while SvelteKit cold-compiles, so do not race
+	// it with an app-initiated reload or a beforeunload retry.
+	if (viteReloadPending) return;
+	instanceReloadTimer = setTimeout(() => {
+		instanceReloadTimer = null;
+		if (viteReloadPending || instanceReloadRequested) return;
+		instanceReloadRequested = true;
+		window.location.reload();
+	}, 750);
+}
+
 function handleInstanceMismatch(): void {
 	if (typeof window === 'undefined') return;
 	if (instanceMismatchHandled) return;
@@ -123,7 +156,7 @@ function handleInstanceMismatch(): void {
 		registry.delete(id);
 	}
 	sessionStorage.removeItem(SERVER_INSTANCE_STORAGE_KEY);
-	window.location.reload();
+	reloadForServerInstanceChange();
 }
 
 /** Tabs whose provider is deliberately offline for the Accept/Reject

@@ -65,6 +65,9 @@ function currentServerInstanceId(): string {
 export function createWsServer(port: number, address = '127.0.0.1'): Server {
 	const server = new Server({
 		port,
+		// The shared shutdown coordinator owns signal handling so it can flush
+		// Markdown and close SQLite before Hocuspocus exits the process.
+		stopOnSignals: false,
 		// Hocuspocus defaults to 0.0.0.0. With HTTP defaulting to loopback
 		// (7723), a WS listener on every interface was strictly more exposed
 		// than the app itself: anyone on the LAN could open the Y.Doc sync
@@ -129,6 +132,20 @@ export function createWsServer(port: number, address = '127.0.0.1'): Server {
 
 	globalHolder().__docwriterWsServer = server;
 	return server;
+}
+
+/** Close the sync listener and unload every live document. Hocuspocus runs the
+ * afterUnloadDocument hook, which flushes any last dirty Markdown. */
+export async function closeWsServer(): Promise<void> {
+	const server = globalHolder().__docwriterWsServer;
+	if (!server) return;
+	delete globalHolder().__docwriterWsServer;
+	setLiveDocResolver(() => null);
+	try {
+		await server.destroy();
+	} catch (err) {
+		console.error('[docwriter] failed to close the Y.Doc sync server:', err);
+	}
 }
 
 /** A tab's live doc just left memory (its last connection closed — the

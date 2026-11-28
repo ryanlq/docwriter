@@ -11,7 +11,7 @@
  *       --no-open         Don't open a browser window on start
  *   -w, --watch           Reload the UI when workspace files change on disk
  *       --restart         Auto-restart the server if it crashes
- *       --root <dir>      Workspace root (default: cwd or positional arg)
+ *       --root <dir>      Workspace root (default: saved UI folder, then cwd)
  *       --version         Print version and exit
  *       --api-key <key>   Anthropic API key (overrides ANTHROPIC_API_KEY env var)
  *       --model <name>    Fallback model ID, used only when the app sends no model
@@ -24,7 +24,7 @@
  *   To use the API instead: set ANTHROPIC_API_KEY or pass --api-key.
  *
  * Examples:
- *   docwriter                     # open cwd in the editor
+ *   docwriter                     # open the saved default, or cwd
  *   docwriter ~/projects/mybook   # open a specific directory
  *   docwriter --port 8080 --watch # custom port + live file-watch
  *   docwriter --host              # expose to your local network (0.0.0.0)
@@ -36,6 +36,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, watch as fsWatch } from 'node:fs';
+import { resolveWorkspaceRoot } from './workspace-config.mjs';
+import { stopChild, watchForRestart } from './supervised-process.mjs';
 
 // ---------------------------------------------------------------------------
 // Argument parsing (no external deps, pure stdlib)
@@ -134,7 +136,7 @@ Options:
       --no-open         Don't open browser on start
   -w, --watch           Reload UI when workspace files change
       --restart         Auto-restart server on crash
-      --root <dir>      Workspace root (default: cwd)
+      --root <dir>      Workspace root (default: saved UI folder, then cwd)
       --version         Print version and exit
       --api-key <key>   Anthropic API key (overrides ANTHROPIC_API_KEY)
       --model <name>    Fallback model ID, used only when the app sends no model
@@ -144,6 +146,10 @@ Options:
 Auth:
   Claude.ai subscription: just run docwriter — no API key needed.
   API key: set ANTHROPIC_API_KEY env var or pass --api-key.
+
+Launch order:
+  A directory argument or --root wins, then DOCWRITER_ROOT, then the folder
+  saved in Settings, then the current directory.
 
 Examples:
   docwriter
@@ -164,19 +170,9 @@ const pkgRoot = join(__dirname, '..');
 const buildDir = join(pkgRoot, 'build');
 const serverEntry = join(buildDir, 'index.js');
 
-const docwriterRoot = resolve(rootArg ?? process.env.DOCWRITER_ROOT ?? process.cwd());
-
-// Make sure the workspace directory exists (e.g. when targeting a new dir).
-mkdirSync(docwriterRoot, { recursive: true });
-
-// ---------------------------------------------------------------------------
-// Single-instance lock (per workspace)
-// ---------------------------------------------------------------------------
-// Two servers on one workspace race on the same SQLite file, CRDT log, and
-// markdown flushes. The lock records the owning pid so an orphan is
-// identifiable; a stale lock (dead pid) is taken over automatically.
-const stateDir = join(docwriterRoot, '.docwriter');
-const lockPath = join(stateDir, 'server.pid');
+let docwriterRoot = resolveWorkspaceRoot(rootArg, process.env.DOCWRITER_ROOT);
+let stateDir = join(docwriterRoot, '.docwriter');
+let lockPath = join(stateDir, 'server.pid');
 
 function readLockPid() {
 	try {
@@ -204,16 +200,29 @@ function releaseLock() {
 	}
 }
 
-const priorPid = readLockPid();
-if (priorPid && priorPid !== process.pid && pidAlive(priorPid)) {
-	console.error(
-		`\n[docwriter] another instance (pid ${priorPid}) is already serving ${docwriterRoot}.` +
-			`\n  Stop it first, or delete ${lockPath} if you are sure it is stale.\n`
-	);
-	process.exit(1);
+/** Switch the lock only after the previous server has released its SQLite
+ * handle. The controlled-restart path calls this again with the newly saved
+ * default workspace. */
+function acquireWorkspaceLock(nextRoot) {
+	releaseLock();
+	docwriterRoot = nextRoot;
+	stateDir = join(docwriterRoot, '.docwriter');
+	lockPath = join(stateDir, 'server.pid');
+
+	const priorPid = readLockPid();
+	if (priorPid && priorPid !== process.pid && pidAlive(priorPid)) {
+		console.error(
+			`\n[docwriter] another instance (pid ${priorPid}) is already serving ${docwriterRoot}.` +
+				`\n  Stop it first, or delete ${lockPath} if you are sure it is stale.\n`
+		);
+		return false;
+	}
+	mkdirSync(stateDir, { recursive: true });
+	writeFileSync(lockPath, String(process.pid));
+	return true;
 }
-mkdirSync(stateDir, { recursive: true });
-writeFileSync(lockPath, String(process.pid));
+
+if (!acquireWorkspaceLock(docwriterRoot)) process.exit(1);
 process.on('exit', releaseLock);
 
 // Ensure we have a built server.
@@ -349,11 +358,14 @@ console.log('');
 const MAX_CONSECUTIVE_CRASHES = 10;
 let consecutiveCrashes = 0;
 let childStartedAt = 0;
+let restarting = false;
 let shuttingDown = false;
+/** @type {import('node:child_process').ChildProcess | null} */
+let server = null;
 
 function spawnServer() {
 	childStartedAt = Date.now();
-	const child = spawn(process.execPath, [serverEntry], {
+	const next = spawn(process.execPath, [serverEntry], {
 		cwd: pkgRoot,
 		env: {
 			...process.env,
@@ -373,10 +385,11 @@ function spawnServer() {
 			// Signals hooks.server.ts to clear the persisted session on startup.
 			...(newSession ? { DOCWRITER_NEW_SESSION: '1' } : {})
 		},
-		stdio: 'inherit'
+		stdio: ['inherit', 'inherit', 'inherit', 'ipc']
 	});
+	server = next;
 
-	child.on('error', (err) => {
+	next.on('error', (err) => {
 		console.error('[docwriter] Server error:', err.message);
 		if (!restartFlag) {
 			releaseLock();
@@ -384,12 +397,13 @@ function spawnServer() {
 		}
 	});
 
-	child.on('exit', (code, signal) => {
+	next.on('exit', (code, signal) => {
 		if (shuttingDown) {
 			// We asked it to stop; the exit status is expected, not a crash.
 			releaseLock();
 			process.exit(0);
 		}
+		if (restarting) return;
 		// A run that survived a minute wasn't a crash loop — reset the count
 		// so a long-lived server that eventually dies still gets restarted.
 		if (Date.now() - childStartedAt > 60_000) consecutiveCrashes = 0;
@@ -411,38 +425,60 @@ function spawnServer() {
 		console.error(
 			`[docwriter] Server exited (${code ?? signal}) — restarting in ${Math.round(delayMs / 1000)} s (attempt ${consecutiveCrashes}/${MAX_CONSECUTIVE_CRASHES})...`
 		);
-		setTimeout(spawnServer, delayMs);
+		server = null;
+		setTimeout(() => {
+			if (!shuttingDown && !restarting) spawnServer();
+		}, delayMs);
 	});
 
-	return child;
+	watchForRestart(next, () => void restartServer());
+	return next;
 }
 
-let server = spawnServer();
+/** Parent-owned controlled restart: the HTTP child only asks; it never kills
+ * itself or its supervisor. Ports stay fixed while the workspace and lock are
+ * re-resolved from the launch precedence. */
+async function restartServer() {
+	if (restarting || shuttingDown || !server) return;
+	restarting = true;
+	console.log('[docwriter] Restart requested; flushing the current workspace...');
+	// Let the HTTP response reach the browser before the server closes.
+	await new Promise((resolveDelay) => setTimeout(resolveDelay, 300));
+	const previous = server;
+	server = null;
+	await stopChild(previous);
+	if (shuttingDown) return;
 
-// Forward signals to child, but don't exit before it does: the child owns the
-// SQLite handle and the websocket listener. Exiting immediately orphaned a
-// mid-write flush.
+	consecutiveCrashes = 0;
+	stopWorkspaceWatcher();
+	const nextRoot = resolveWorkspaceRoot(rootArg, process.env.DOCWRITER_ROOT);
+	if (!acquireWorkspaceLock(nextRoot)) process.exit(1);
+	console.log(`\n  workspace  ${docwriterRoot}`);
+	console.log(`  state      ${stateDir}\n`);
+	startWorkspaceWatcher();
+	spawnServer();
+	restarting = false;
+}
+
+spawnServer();
+
+// Ask the child to flush and close, but don't exit before it does: the child
+// owns the SQLite handle and the websocket listener. IPC is also used on
+// Windows, where forwarding SIGTERM would terminate without running cleanup.
 for (const sig of ['SIGINT', 'SIGTERM']) {
 	process.on(sig, () => {
 		if (shuttingDown) return;
 		shuttingDown = true;
-		const hardKill = setTimeout(() => {
-			try {
-				server.kill('SIGKILL');
-			} catch {
-				/* already gone */
-			}
-			releaseLock();
-			process.exit(1);
-		}, 5_000);
-		hardKill.unref?.();
-		try {
-			server.kill(sig);
-		} catch {
-			clearTimeout(hardKill);
+		stopWorkspaceWatcher();
+		const current = server;
+		if (!current) {
 			releaseLock();
 			process.exit(0);
 		}
+		void stopChild(current, 5_000).finally(() => {
+			releaseLock();
+			process.exit(0);
+		});
 	});
 }
 
@@ -470,10 +506,26 @@ if (openBrowser) {
 // ---------------------------------------------------------------------------
 // File watcher (--watch)
 // ---------------------------------------------------------------------------
-if (watchFlag) {
+/** @type {import('node:fs').FSWatcher | null} */
+let workspaceWatcher = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let watchDebounce = null;
+
+function stopWorkspaceWatcher() {
+	if (watchDebounce) clearTimeout(watchDebounce);
+	watchDebounce = null;
+	try {
+		workspaceWatcher?.close();
+	} catch {
+		/* already closed */
+	}
+	workspaceWatcher = null;
+}
+
+function startWorkspaceWatcher() {
+	if (!watchFlag || workspaceWatcher) return;
 	// Debounce: coalesce rapid saves (including multi-file `git pull`s) into
 	// one reload after 150 ms without losing the individual changed paths.
-	let debounce = null;
 	const pendingFiles = new Set();
 	let pendingUnnamedChange = false;
 
@@ -527,8 +579,8 @@ if (watchFlag) {
 		if (changedFile) pendingFiles.add(changedFile);
 		else pendingUnnamedChange = true;
 
-		clearTimeout(debounce);
-		debounce = setTimeout(async () => {
+		clearTimeout(watchDebounce);
+		watchDebounce = setTimeout(async () => {
 			const files = [...pendingFiles];
 			const unnamedChange = pendingUnnamedChange;
 			const sourceFiles = files.filter((file) =>
@@ -575,7 +627,7 @@ if (watchFlag) {
 	}
 
 	try {
-		fsWatch(docwriterRoot, { recursive: true }, (_event, filename) => {
+		workspaceWatcher = fsWatch(docwriterRoot, { recursive: true }, (_event, filename) => {
 			scheduleReload(filename);
 		});
 		console.log(`[docwriter] Watching ${docwriterRoot} for changes...`);
@@ -583,3 +635,5 @@ if (watchFlag) {
 		console.warn('[docwriter] --watch: could not start file watcher:', err.message);
 	}
 }
+
+startWorkspaceWatcher();

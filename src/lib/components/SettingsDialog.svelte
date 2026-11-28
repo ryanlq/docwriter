@@ -20,9 +20,10 @@
 	import AudiencePanel from './AudiencePanel.svelte';
 	import SkillsPanel from './SkillsPanel.svelte';
 	import HooksPanel from './HooksPanel.svelte';
+	import WorkspaceSettingsPanel from './WorkspaceSettingsPanel.svelte';
 	import pkg from '../../../package.json';
 
-	export type SettingsSection = 'appearance' | 'layout' | 'ai' | 'agent' | 'help';
+	export type SettingsSection = 'appearance' | 'layout' | 'workspace' | 'ai' | 'agent' | 'help';
 
 	interface Props {
 		open?: boolean;
@@ -57,6 +58,7 @@
 	const sections = $derived<Array<{ id: SettingsSection; label: string }>>([
 		{ id: 'appearance', label: t('settings.nav.appearance') },
 		{ id: 'layout', label: t('settings.nav.layout') },
+		{ id: 'workspace', label: t('settings.nav.workspace') },
 		{ id: 'ai', label: t('settings.nav.ai') },
 		{ id: 'agent', label: t('settings.nav.agent') },
 		{ id: 'help', label: t('settings.nav.help') }
@@ -283,6 +285,8 @@
 								<b>{t('settings.layout.noteTitle')}</b> {t('settings.layout.noteBody')}
 							</p>
 						</section>
+					{:else if section === 'workspace'}
+						<WorkspaceSettingsPanel />
 					{:else if section === 'ai'}
 						<section aria-labelledby="settings-ai">
 							<ProviderSettingsPanel onChanged={onApiKeysChanged} />

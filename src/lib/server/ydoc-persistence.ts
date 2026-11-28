@@ -228,6 +228,28 @@ function runFlushTick() {
 	}
 }
 
+/** Flush every pending document before the process exits. Failed tabs stay
+ * dirty so a later flush can retry them. Returns the tab ids that failed. */
+export function flushAllDirtyMarkdown(): string[] {
+	if (flushTimer) clearTimeout(flushTimer);
+	flushTimer = null;
+	const tabs = Array.from(dirtyTabs);
+	dirtyTabs.clear();
+	const failed: string[] = [];
+	for (const tabId of tabs) {
+		const ydoc = resolveLiveDoc?.(tabId);
+		if (!ydoc) continue;
+		try {
+			writeTabFile(tabId, ydoc);
+		} catch (err) {
+			failed.push(tabId);
+			dirtyTabs.add(tabId);
+			console.error(`[docwriter] final flush failed for tab "${tabId}":`, err);
+		}
+	}
+	return failed;
+}
+
 function writeTabFile(tabId: string, ydoc: Y.Doc) {
 	// Never serialize a Y.Doc back over DocWriter's own state. The flush
 	// path is reached from GET /api/document and the 500ms dirty-tab loop;
